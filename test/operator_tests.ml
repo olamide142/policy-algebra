@@ -263,7 +263,12 @@ let test_simplify_descends () =
     "rewrites apply inside if_ and both"
     "if(cap >= 1, best(a asc), both(filter((a >= 0 && a <= 9)), best(a asc)) \
      >> snd)"
-    (Inspect.to_string (Rewrite.simplify p))
+    (Inspect.to_string (Rewrite.simplify ~preserve:Decision_and_success p));
+  Alcotest.(check string)
+    "exact strength keeps the filters apart"
+    "if(cap >= 1, best(a asc), both(filter(a >= 0) >> filter(a <= 9), best(a \
+     asc)) >> snd)"
+    (Inspect.to_string (Rewrite.simplify ~preserve:Exact p))
 
 let tests =
   let t name f = Alcotest.test_case name `Quick f in

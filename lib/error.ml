@@ -11,6 +11,7 @@ type t =
     }
   | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
   | Overflow of { expr : string; candidate : string option }
+  | Division_by_zero of { expr : string; candidate : string option }
   | Stale_snapshot of { proposed : int64; current : int64 }
   | Conflicting_write of { cell : string }
   | Outcome_read_in_decision of { feature : string }
@@ -45,6 +46,10 @@ let to_string = function
       Printf.sprintf "integer overflow in %s for candidate %S" expr c
   | Overflow { expr; candidate = None } ->
       Printf.sprintf "integer overflow in %s" expr
+  | Division_by_zero { expr; candidate = Some c } ->
+      Printf.sprintf "division by zero in %s for candidate %S" expr c
+  | Division_by_zero { expr; candidate = None } ->
+      Printf.sprintf "division by zero in %s" expr
   | Conflicting_write { cell } ->
       Printf.sprintf "memory cell %s written twice in one step" cell
   | Outcome_read_in_decision { feature } ->

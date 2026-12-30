@@ -12,22 +12,30 @@
     {!ctx} lifts one into a candidate expression.
 
     {b Types and units.} The value type ['a] is checked by OCaml. Units are
-    checked by {!Check}: the operands of a comparison or of arithmetic must have
-    equal declared units. An integer literal has no unit of its own and adopts
-    its partner's; arithmetic results carry their operands' unit. Unit checking
-    is by name only: [deadline - now] has unit ["tick"], and there is no
-    distinction between instants and durations.
+    checked by {!Check} (ADR 0007):
+    - the operands of a comparison, [add], [sub], [min_] and [max_] must have
+      equal units, and the result carries that unit; an integer literal has no
+      unit of its own and adopts its partner's;
+    - [mul] multiplies units and the division operators divide them, so
+      [elapsed * rate] has unit [tick * token/tick = token]; here a literal is a
+      dimensionless scalar.
+
+    There is no distinction between instants and durations: [deadline - now] has
+    unit ["tick"].
 
     {b Evaluation.} Left operand before right. [and_] and [or_] short-circuit,
-    so [and_ false_ e] never evaluates [e] and never reports its errors. [add]
-    and [sub] are checked: signed 64-bit overflow is {!Error.Overflow}, never
-    wraparound. [min_] and [max_] cannot overflow.
+    so [and_ false_ e] never evaluates [e] and never reports its errors. [add],
+    [sub], [mul] and the divisions are checked: signed 64-bit overflow is
+    {!Error.Overflow}, never wraparound, and a zero divisor is
+    {!Error.Division_by_zero}. Division rounds as named ([div_floor] toward
+    negative infinity, [div_ceil] toward positive infinity); there is no
+    truncating division. [min_] and [max_] cannot fail.
 
     The type is [private]: inspect it by pattern matching, build it with the
     functions below. *)
 
 type cmp = Lt | Le | Eq | Ge | Gt
-type arith = Add | Sub | Min | Max
+type arith = Add | Sub | Min | Max | Mul | Div_floor | Div_ceil
 
 type scope
 (** The candidate type of context expressions. It has no public values. *)
@@ -73,6 +81,13 @@ val add : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 val sub : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 val min_ : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 val max_ : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+val mul : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+
+val div_floor : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+(** [div_floor a b] is [⌊a / b⌋]. *)
+
+val div_ceil : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+(** [div_ceil a b] is [⌈a / b⌉]. *)
 
 (** {1 Comparisons and logic} *)
 

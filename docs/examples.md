@@ -126,6 +126,37 @@ decide: if(tat <= (now + 4), rank(seq asc) >> take(1) >> accept, reject("rate li
   tick 2 r6: accepted                     tat after = 8
   tick 6 r7: accepted                     tat after = 10
   tick 6 r8: accepted                     tat after = 12
+
+Token bucket (capacity 2 tokens, rate 1 token/tick)
+===================================================
+decide: if(min(capacity, (tokens + ((now - last) * rate))) >= 1, rank(seq asc) >> take(1) >> accept, reject("rate limited")); transition: last := now; when accepted: tokens := (min(capacity, (tokens + ((now - last) * rate))) - 1); when not(accepted): tokens := min(capacity, (tokens + ((now - last) * rate)))
+  tick 0 r1: accepted                     tokens after = 1
+  tick 0 r2: accepted                     tokens after = 0
+  tick 0 r3: rejected (rate limited)      tokens after = 0
+  tick 1 r4: accepted                     tokens after = 0
+  tick 1 r5: rejected (rate limited)      tokens after = 0
+  tick 4 r6: accepted                     tokens after = 1
+  tick 4 r7: accepted                     tokens after = 0
+  tick 4 r8: rejected (rate limited)      tokens after = 0
+
+Retry with backoff (base 1, cap 4, at most 5 attempts)
+======================================================
+decide: if((not(succeeded) && (now >= next_at && attempts < 5)), rank(seq asc) >> take(1) >> accept, reject("backing off")); transition: when succeeded: attempts := 0; delay := 1; next_at := now; when (accepted && selected_count >= 1): attempts := (attempts + 1); next_at := (now + delay); delay := min(4, (delay * 2))
+  tick  0: retry (attempt 1, next at 1, delay now 2)
+  tick  1: retry (attempt 2, next at 3, delay now 4)
+  tick  3: retry (attempt 3, next at 7, delay now 4)
+  tick  7: retry (attempt 4, next at 11, delay now 4)
+  tick 11: retry (attempt 5, next at 15, delay now 4)
+  tick 12: succeeded, reset
+  tick 13: retry (attempt 1, next at 14, delay now 2)
+  tick 14: retry (attempt 2, next at 16, delay now 4)
+
+Autoscaler (HPA rule over replica counts 1..10)
+===============================================
+rank(max(0, ((current * metric) - (replicas * target))) asc, replicas asc) >> take(1)
+  3 replicas at 900 millicpu, target 500: scale to 6 (closed form 6)
+  4 replicas at 200 millicpu, target 500: scale to 2 (closed form 2)
+  8 replicas at 900 millicpu, target 500: scale to 10 (closed form 15)
 ```
 
 ```sh
@@ -134,8 +165,13 @@ dune exec bench/bench.exe   # timings vary by machine
 
 ```text
        n  rank+take ms      reads       best ms      reads  same decision
-    1000          0.47       2000          0.17       2000  true
-   10000          7.27      20000          0.43      20000  true
-  100000         95.71     200000         10.79     200000  true
- 1000000       1347.35    2000000         43.56    2000000  true
+    1000          0.44       2000          0.16       2000  true
+   10000          6.03      20000          0.37      20000  true
+  100000         76.14     200000          6.96     200000  true
+ 1000000       1146.71    2000000         41.13    2000000  true
+
+       n       filter ms  filter traced ms
+    1000            0.02            0.03
+   10000            1.35            1.08
+  100000            5.49           17.69
 ```

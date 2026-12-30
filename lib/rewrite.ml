@@ -80,6 +80,14 @@ let rec rank_take1_to_best : type s a b.
    adjacent stages are visible; [drop_true_filters] before [eliminate_id],
    because it creates [Id]s; fusion before [rank_take1_to_best], which needs
    no filters between [Rank] and [Take]. *)
-let simplify p =
+type preserve = Exact | Decision_and_success
+
+(* Filter fusion is the only rewrite here that preserves less than exact
+   equivalence (it can change the first error), so the strength requested
+   decides whether it runs. *)
+let simplify ~preserve p =
+  let fuse =
+    match preserve with Exact -> Fun.id | Decision_and_success -> fuse_filters
+  in
   p |> fold_conditions |> right_associate |> drop_true_filters |> eliminate_id
-  |> fuse_filters |> rank_take1_to_best
+  |> fuse |> rank_take1_to_best

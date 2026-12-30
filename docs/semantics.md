@@ -14,7 +14,10 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 - `Field f` → `get f s x`, or `Missing_feature(f, id x)` if absent.
 - `Snapshot f` → `get f s`, or `Missing_feature(f, none)`.
 - `Ctx e` → evaluate the context expression `e` against `s` alone. A context expression is an expression whose candidate type is the abstract `scope`, so it can read only snapshot features and literals. Its errors report no candidate.
-- `Arith(op, l, r)` → evaluate `l`, then `r`; `Add` and `Sub` are checked (signed 64-bit overflow → `Overflow`), `Min` and `Max` cannot fail.
+- `Arith(op, l, r)` → evaluate `l`, then `r`, then:
+  - `Add`, `Sub`, `Mul`: the exact result, or `Overflow` if it is outside signed 64-bit range;
+  - `Div_floor`: `⌊l / r⌋`; `Div_ceil`: `⌈l / r⌉`. If `r = 0`, `Division_by_zero`; `min_int / −1` is `Overflow`;
+  - `Min`, `Max`: cannot fail.
 - `Cmp(op, l, r)` → evaluate `l`, then `r`, then compare with `Int64.compare`.
 - `And(l, r)` → `l`; if false, `false` without evaluating `r`; else `r`. `Or` dually. `Not`.
 
@@ -65,7 +68,11 @@ Every right-hand side is evaluated against the same environment (pre-step memory
 The decision value: the ordered IDs of a candidate set, ranking or selection; for an allocation, the ordered selected IDs plus `used` and `remaining`. Traces and error messages are diagnostics and are not part of the equivalence used by law tests.
 
 ## Units
-Comparison and arithmetic operands must have equal declared units (`Check`). A literal adopts its partner's unit; an arithmetic result carries its operands' unit. Units are compared by name only: no instant/duration distinction, no conversion.
+A unit is a product of named base units with integer exponents (`Value.Measure`). Two units are equal iff their canonical forms are equal. `Check` enforces:
+- comparison, `add`, `sub`, `min_` and `max_` operands have equal units, and the result has that unit; a literal adopts its partner's unit;
+- `mul` multiplies its operands' units, and the divisions divide them; a literal counts as dimensionless here.
+
+There is no unit conversion and no instant/duration distinction.
 
 ## Not guaranteed
-Optimality of greedy packing; dimensional correctness beyond declared-unit equality; purity of adapter getters (assumed); any property of a proposal once it leaves the evaluator (freshness, commit).
+Optimality of greedy packing; dimensional correctness beyond the unit algebra (no conversion, no affine time); purity of adapter getters (assumed); any property of a proposal once it leaves the evaluator (freshness, commit).

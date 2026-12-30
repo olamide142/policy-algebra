@@ -25,6 +25,8 @@ type t =
   | Overflow of { expr : string; candidate : string option }
       (** Checked arithmetic overflowed while evaluating [expr] ([candidate] is
           [None] in a context expression). *)
+  | Division_by_zero of { expr : string; candidate : string option }
+      (** A division in [expr] had a zero divisor. *)
   | Stale_snapshot of { proposed : int64; current : int64 }
       (** A proposal was made against an older snapshot version than the current
           authoritative one. *)

@@ -77,7 +77,7 @@ graph TD
 
 | Layer | Modules | Responsibility |
 |---|---|---|
-| Values | `Value` | `int64`/`bool` type witnesses, units (`Measure`), checked addition |
+| Values | `Value` | `int64`/`bool` type witnesses, the unit algebra (`Measure`), checked arithmetic |
 | Observation | `Feature` | typed, named feature keys; getters supplied by adapters |
 | Errors | `Error` | the single typed error variant |
 | Outcomes | `Verdict` | `Accepted` / `Rejected` (with reason and violations) |
@@ -116,8 +116,12 @@ The interfaces declare these types `private`. Other modules can pattern-match on
 - **How it is evaluated.** The evaluator runs a context expression with a private `Scope` value as its "candidate" (`Expr.eval_ctx`). `Ctx e` lifts one into a candidate expression.
 - **Where it is used.** A packing budget, an `if_` condition and a proposal's version are context expressions, each evaluated once.
 
-### 3.6 Checked arithmetic (`Expr.Arith`)
-`Add` and `Sub` go through `Value.checked_add` / `checked_sub`, which detect overflow from operand and result signs. Overflow is `Error.Overflow` with the expression and candidate. `Min` and `Max` compare and cannot fail. `Check` requires the two operands to share a declared unit, and the result carries it (`Expr.measure`).
+### 3.6 Checked arithmetic and a unit algebra (`Expr.Arith`, `Value.Measure`)
+- **Addition and subtraction.** `Add` and `Sub` go through `Value.checked_add` / `checked_sub`, which detect overflow from operand and result signs.
+- **Multiplication.** `Mul` goes through `Value.checked_mul`. It divides the wrapped product back by one operand and compares, after special-casing `min_int × −1`, where `Int64.div` itself wraps.
+- **Division.** `Div_floor` and `Div_ceil` adjust the truncated quotient by the remainder's sign. The divisor is tested first, so a zero divisor is always `Division_by_zero`.
+- **Errors.** Overflow is `Error.Overflow` with the expression and the candidate.
+- **Units** ([ADR 0007](adr/0007-arithmetic-and-units.md)). A unit is a canonical sorted list of `(base, exponent)` pairs (`Measure.normalize`), so structural equality is unit equality. `Expr.measure` computes an expression's unit: additive operators take their operands' common unit (`Check` requires agreement), and multiplicative operators multiply or divide units, treating a literal as dimensionless.
 
 ### 3.7 Verdicts and proposals
 `Guard`, `Accept` and `Reject` produce a `Verdict.t`, a plain variant (so it is injective and can index the `Policy` GADT). A rejection is a successful result. `Proposal` is a private record that only `Proposal.make` can build, so its version, policy text and read set always describe the evaluation that produced its decision.
@@ -127,6 +131,8 @@ The interfaces declare these types `private`. Other modules can pattern-match on
 
 ### 3.9 One interpreter, optional trace (`Eval`)
 `Eval.go` takes an `emit` callback. `run` passes a no-op and `run_traced` passes a collector local to that call. The decision logic is identical in both modes, and the trace is never part of the result that law tests compare.
+
+`emit` receives a **thunk** (`unit -> step`), not a step. OCaml evaluates arguments eagerly, so passing a step would build it even when `run` discards it: printing every expression, and for `Filter` a per-candidate decision list. An earlier version did exactly that, with a quadratic membership test, costing 55 s for an untraced filter over 100 000 candidates. The filter trace is now a linear merge of the input and kept ID lists, which is valid because the kept list is an ordered subsequence. Property `T1` pins its content to the membership definition.
 
 ### 3.10 State as features over an environment (`Env`, `Memory`)
 The state layer adds no policy constructors. A stateful decision is an ordinary `Policy.t` whose snapshot type is `Env.t = { snapshot; memory; outcome }`:
@@ -154,7 +160,9 @@ Every law, rewrite and check of the stateless algebra therefore applies to the d
 | Units agree; parameters nonnegative; feature metadata consistent | `Check` | composition and feasibility unit tests |
 | Shapes compose | GADT indices | `test/compile_fail/` |
 | Context expressions read only the snapshot | `Expr.scope` is abstract | `compile_fail/candidate_in_condition.ml` |
-| Arithmetic never wraps | `Value.checked_add` / `checked_sub` | `AR1`, `AR2`; `checked overflow` |
+| Arithmetic never wraps or rounds silently | `Value.checked_add` / `checked_sub` / `checked_mul` / `floor_div` / `ceil_div` | `AR1`, `AR2`, `M1`, `D1`–`D3`; `multiplication edge cases` |
+| Units are consistent, including derived units | `Check` with `Expr.measure` and `Measure.normalize` | `U1`, `derived units check`, `token bucket rate must be per tick` |
+| Untraced evaluation builds no trace data | `Eval` passes thunks to `emit` | `bench/bench.ml` (filter timings) |
 | `if_` evaluates its condition once, then one branch | `Eval.go` (`If` case) | `IF1`–`IF4`, `if_ trace` |
 | A guard never changes the selection | `Eval.go` (`Guard` case) | `G1` |
 | A proposal describes its own evaluation | `Proposal.t` is private | `proposal version and staleness` |
@@ -199,6 +207,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Primitive properties | `test/properties.ml` | README §12.2 properties 1–4, 7–13, 15, 16 against independent plain-OCaml references |
 | Laws | `test/law_properties.ml` | properties 5, 6, 14 and laws F1–F5, R1, B1; rewrites on random typed pipelines, including predicates that fail |
 | Operators | `test/operator_tests.ml`, `test/operator_laws.ml` | arithmetic, `if_`, product and partition, guards, proposals, named policies, rewrites inside branches |
+| Arithmetic | `test/arith_laws.ml`, `test/arith_examples.ml` | multiplication and division against independent definitions, unit group laws, and laws of the token bucket, retry and autoscaler examples |
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
 | Typing | `test/compile_fail/` | ill-shaped policies must not compile; a positive control must. The rule in `test/dune` lists every library module's `.cmi` as a dependency, so add new modules there. |
@@ -215,10 +224,10 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 5b)
+## 9. Known limitations (after Phase 5c)
 
 - **Missing:**
-  - no multiplication, division or fixed-point arithmetic (the next gap in [generality.md](generality.md));
+  - no fixed-point or rational type, and no exact `a × b / c` with a wide intermediate (ADR 0007);
   - transitions are driven only by the decision's outcome; state updated by other events (cache accesses for LRU/LFU, delayed feedback) is missing;
   - one resource only;
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
@@ -226,8 +235,9 @@ When changing core code, also check that the tests can fail: temporarily break t
   - no explicit randomness;
   - no serialization or portable IR; no memory schema versioning.
 - **Limited:**
-  - units are checked by name equality only (no instant/duration distinction);
+  - units have no conversion between base units and no instant/duration distinction;
   - `Inspect.features` over-approximates the read set under short-circuiting and branches;
   - `Proposal.validate` checks only the snapshot version; a proposal does not yet carry a stateful step's proposed memory;
   - conflict detection in a transition is quadratic in the number of writes.
+- **External review:** findings and their status are tracked in [review-notes.md](review-notes.md).
 - **Assumed, not checked:** purity of adapter getters and memory accessors; memory setters return a new value rather than mutating.

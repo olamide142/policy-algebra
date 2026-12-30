@@ -57,3 +57,92 @@ let () =
             | Rejected { reason; _ } -> "rejected (" ^ reason ^ ")")
             m.tat)
         arrivals history
+
+module TB = Policy_algebra_examples.Token_bucket
+module RB = Policy_algebra_examples.Retry_backoff
+module AS = Policy_algebra_examples.Autoscaler
+
+let verdict_string = function
+  | Verdict.Accepted _ -> "accepted"
+  | Verdict.Rejected { reason; _ } -> "rejected (" ^ reason ^ ")"
+
+let () =
+  print_newline ();
+  print_endline "Token bucket (capacity 2 tokens, rate 1 token/tick)";
+  print_endline "===================================================";
+  Printf.printf "%s\n" (Stateful.to_string TB.policy);
+  let checked =
+    match Stateful.check TB.policy with Ok c -> c | Error e -> fail e
+  in
+  let arrivals =
+    [
+      (0L, "r1");
+      (0L, "r2");
+      (0L, "r3");
+      (1L, "r4");
+      (1L, "r5");
+      (4L, "r6");
+      (4L, "r7");
+      (4L, "r8");
+    ]
+  in
+  match
+    Stateful.simulate checked ~init:(TB.initial ~capacity:2L)
+      (TB.arrivals ~capacity:2L ~rate:1L arrivals)
+  with
+  | Error (i, e) -> Printf.printf "step %d: %s\n" i (Error.to_string e)
+  | Ok history ->
+      List.iter2
+        (fun (t, id) (v, (m : TB.memory)) ->
+          Printf.printf "  tick %Ld %s: %-28s tokens after = %Ld\n" t id
+            (verdict_string v) m.tokens)
+        arrivals history
+
+let () =
+  print_newline ();
+  print_endline "Retry with backoff (base 1, cap 4, at most 5 attempts)";
+  print_endline "======================================================";
+  let policy = RB.policy ~base:1L ~cap:4L ~max_attempts:5L in
+  Printf.printf "%s\n" (Stateful.to_string policy);
+  let checked =
+    match Stateful.check policy with Ok c -> c | Error e -> fail e
+  in
+  let events = List.init 16 (fun t -> (Int64.of_int t, t = 12)) in
+  match
+    Stateful.simulate checked ~init:(RB.initial ~base:1L) (RB.steps events)
+  with
+  | Error (i, e) -> Printf.printf "step %d: %s\n" i (Error.to_string e)
+  | Ok history ->
+      List.iter2
+        (fun (t, ok) (v, (m : RB.memory)) ->
+          match v with
+          | Verdict.Accepted _ ->
+              Printf.printf
+                "  tick %2Ld: retry (attempt %Ld, next at %Ld, delay now %Ld)\n"
+                t m.attempts m.next_at m.delay
+          | Rejected _ when ok ->
+              Printf.printf "  tick %2Ld: succeeded, reset\n" t
+          | Rejected _ -> ())
+        events history
+
+let () =
+  print_newline ();
+  print_endline "Autoscaler (HPA rule over replica counts 1..10)";
+  print_endline "===============================================";
+  Printf.printf "%s\n" (Inspect.to_string AS.policy);
+  let candidates = AS.range ~min:1L ~max:10L in
+  List.iter
+    (fun (current, metric, target) ->
+      let s = { AS.current; metric; target } in
+      match Eval.check_and_run AS.policy s candidates with
+      | Ok sel ->
+          Printf.printf
+            "  %Ld replicas at %Ld millicpu, target %Ld: scale to %s (closed \
+             form %s)\n"
+            current metric target
+            (String.concat ", " (Selection.ids sel))
+            (match Expr.eval_ctx s (AS.desired ()) with
+            | Ok d -> Int64.to_string d
+            | Error e -> Error.to_string e)
+      | Error es -> fail es)
+    [ (3L, 900L, 500L); (4L, 200L, 500L); (8L, 900L, 500L) ]

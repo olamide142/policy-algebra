@@ -21,7 +21,11 @@ let rec expr_errors : type s c a.
   match e with
   | Expr.Int _ | Bool _ | Field _ | Snapshot _ -> []
   | Ctx inner -> expr_errors ~node inner
-  | Arith (_, a, b) ->
+  (* Multiplication and division combine units instead of requiring them to
+     agree (Expr.measure), so only the additive operators are checked here. *)
+  | Arith ((Mul | Div_floor | Div_ceil), a, b) ->
+      expr_errors ~node a @ expr_errors ~node b
+  | Arith ((Add | Sub | Min | Max), a, b) ->
       unit_errors
         ~node:(Printf.sprintf "%s: %s" node (Expr.to_string e))
         (Expr.measure a) (Expr.measure b)

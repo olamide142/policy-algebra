@@ -3,7 +3,12 @@
    One function, [go], interprets every policy. It takes an [emit] callback
    for trace steps: [run] passes a no-op, and [run_traced] passes one that
    collects them into a local list. The decision logic is therefore the same
-   with or without tracing. *)
+   with or without tracing.
+
+   [emit] receives a thunk, not a step. OCaml evaluates arguments eagerly, so
+   passing a step would build it (printing expressions, listing ids) even
+   when [run] then discards it. With a thunk, the untraced path does no
+   diagnostic work at all. *)
 
 type step =
   | Filtered of { predicate : string; decisions : (string * bool) list }
@@ -37,9 +42,22 @@ let eval_keys snap (e : _ Candidate_set.entry) keys =
    already recorded are those of the stages that completed. *)
 let emit_on_ok emit to_step = function
   | Ok v ->
-      emit (to_step v);
+      emit (fun () -> to_step v);
       Ok v
   | Error err -> Error err
+
+(* Per-candidate filter decisions, in input order. [kept] is a subsequence of
+   [input] (Candidate_set.filter keeps order), so one linear merge suffices;
+   membership tests would be quadratic. *)
+let filter_decisions input kept =
+  let rec merge acc input kept =
+    match (input, kept) with
+    | [], _ -> List.rev acc
+    | id :: rest, k :: krest when String.equal id k ->
+        merge ((id, true) :: acc) rest krest
+    | id :: rest, _ -> merge ((id, false) :: acc) rest kept
+  in
+  merge [] input kept
 
 (* Matching a GADT constructor refines the input and output types. In the
    [Filter] branch the compiler knows [a = c Candidate_set.t], so [input] can
@@ -47,7 +65,11 @@ let emit_on_ok emit to_step = function
    collection module that owns the invariant, so the interpreter itself never
    constructs a collection. *)
 let rec go : type s a b.
-    (step -> unit) -> (s, a, b) Policy.t -> s -> a -> (b, Error.t) result =
+    ((unit -> step) -> unit) ->
+    (s, a, b) Policy.t ->
+    s ->
+    a ->
+    (b, Error.t) result =
  fun emit p snap input ->
   match p with
   | Policy.Id -> Ok input
@@ -58,14 +80,12 @@ let rec go : type s a b.
   | Filter pred ->
       Candidate_set.filter (fun e -> Expr.eval snap ~id:e.id e.value pred) input
       |> emit_on_ok emit (fun out ->
-          let kept = Candidate_set.ids out in
           Filtered
             {
               predicate = Expr.to_string pred;
               decisions =
-                List.map
-                  (fun id -> (id, List.mem id kept))
-                  (Candidate_set.ids input);
+                filter_decisions (Candidate_set.ids input)
+                  (Candidate_set.ids out);
             })
   | Rank keys ->
       Ranked.rank
@@ -115,7 +135,7 @@ let rec go : type s a b.
       match Expr.eval_ctx snap c with
       | Error err -> Error err
       | Ok taken ->
-          emit (Branched { condition = Expr.to_string c; taken });
+          emit (fun () -> Branched { condition = Expr.to_string c; taken });
           go emit (if taken then p else q) snap input)
   | Both (p, q) -> (
       match go emit p snap input with
@@ -139,13 +159,15 @@ let rec go : type s a b.
       in
       violations [] (Selection.entries input)
       |> Result.map (fun violations ->
-          let guard = Printf.sprintf "guard(%s)" (Expr.to_string pred) in
-          emit (Guarded { guard; violations });
+          (* The guard's text is part of a rejection, so it is built only
+             then, or when tracing. *)
+          let guard () = Printf.sprintf "guard(%s)" (Expr.to_string pred) in
+          emit (fun () -> Guarded { guard = guard (); violations });
           if violations = [] then Verdict.Accepted input
-          else Verdict.Rejected { reason = guard; violations })
+          else Verdict.Rejected { reason = guard (); violations })
   | Accept -> Ok (Verdict.Accepted input)
   | Reject reason ->
-      emit (Rejected_by { reason });
+      emit (fun () -> Rejected_by { reason });
       Ok (Verdict.Rejected { reason; violations = [] })
 
 let run checked snap input =
@@ -154,7 +176,7 @@ let run checked snap input =
 (* The step list is a local reference created per call, never shared. *)
 let run_traced checked snap input =
   let steps = ref [] in
-  let emit s = steps := s :: !steps in
+  let emit s = steps := s () :: !steps in
   match go emit (Check.policy_of checked) snap input with
   | Ok v -> Ok (v, List.rev !steps)
   | Error err -> Error (err, List.rev !steps)

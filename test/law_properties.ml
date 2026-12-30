@@ -109,7 +109,8 @@ type shape = Left | Right | With_ids
 
 (* Build the same pipeline with different bracketing / extra identities,
    then run it, optionally after a rewrite. *)
-let build_and_run ?(rewrite = true) ~shape ~simplify plan items =
+let build_and_run ?(rewrite = true) ?(preserve = Rewrite.Decision_and_success)
+    ~shape ~simplify plan items =
   let ids = ref plan.ids_at in
   let maybe_id p =
     match (shape, !ids) with
@@ -135,7 +136,7 @@ let build_and_run ?(rewrite = true) ~shape ~simplify plan items =
       | Left -> Policy.(pre >>> tl)
       | Right | With_ids -> Policy.(pre >>> maybe_id tl)
     in
-    let p = if rewrite && simplify then Rewrite.simplify p else p in
+    let p = if rewrite && simplify then Rewrite.simplify ~preserve p else p in
     decide p render items
   in
   let rk k = Policy.rank (policy_keys k) in
@@ -188,6 +189,11 @@ let pipeline_laws =
         same_success
           (build_and_run ~shape:With_ids ~simplify:true plan items)
           (build_and_run ~shape:Right ~simplify:false plan items));
+    test
+      ~name:"S4 simplify ~preserve:Exact preserves errors of partial pipelines"
+      (arb_plan false) (fun (items, plan) ->
+        build_and_run ~preserve:Exact ~shape:With_ids ~simplify:true plan items
+        = build_and_run ~shape:Right ~simplify:false plan items);
   ]
 
 (* ---------- Filter and rank laws ---------- *)

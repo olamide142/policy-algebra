@@ -200,8 +200,33 @@ let nested_laws =
               (both (pick keys) (pick []) >>> snd_))
         in
         same_success
-          (decide (Rewrite.simplify policy) sel_out items)
+          (decide
+             (Rewrite.simplify ~preserve:Decision_and_success policy)
+             sel_out items)
           (decide policy sel_out items));
   ]
 
-let all = arith_laws @ if_laws @ product_laws @ nested_laws
+(* The filter trace lists every input candidate with whether it was kept.
+   Its definition is the membership test below; the evaluator computes it by
+   a linear merge, which this property pins to the definition. *)
+let trace_laws =
+  [
+    test ~name:"T1 filter trace marks exactly the kept candidates"
+      (QCheck.make G.(pair gen_partial_items gen_ppred))
+      (fun (items, p) ->
+        let set = set_exn items in
+        match Check.policy (Policy.filter (ppred_expr p)) with
+        | Error _ -> false
+        | Ok c -> (
+            match Eval.run_traced c snap0 set with
+            | Ok (out, [ Eval.Filtered { decisions; _ } ]) ->
+                let kept = Candidate_set.ids out in
+                decisions
+                = List.map
+                    (fun id -> (id, List.mem id kept))
+                    (Candidate_set.ids set)
+            | Ok _ -> false
+            | Error _ -> true));
+  ]
+
+let all = arith_laws @ if_laws @ product_laws @ nested_laws @ trace_laws

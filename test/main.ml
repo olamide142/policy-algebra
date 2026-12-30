@@ -18,6 +18,10 @@ let () =
       ("laws", List.map (QCheck_alcotest.to_alcotest ~rand) Law_properties.all);
       ("counterexamples", Counterexamples.tests);
       ("operators", Operator_tests.tests);
+      ("arithmetic", Arith_laws.unit_tests);
+      ("arithmetic laws", Arith_laws.properties);
+      ("arithmetic examples", Arith_examples.unit_tests);
+      ("arithmetic example laws", Arith_examples.properties);
       ("stateful", Stateful_tests.unit_tests);
       ("stateful properties", Stateful_tests.properties);
       ( "operator laws",

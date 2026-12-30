@@ -4,8 +4,10 @@
     expression is enforced statically by the GADT in {!Expr}: a Boolean
     expression cannot be used where an integer is required. Units of measure are
     metadata checked dynamically by {!Check}; they are not part of the OCaml
-    type, and dimensional typing is {b not} complete (there is no unit
-    arithmetic or conversion). *)
+    type. Units form a free abelian group over named base units (products and
+    quotients, integer exponents), so [token/tick * tick = token]. There is no
+    conversion between different base units, and no distinction between an
+    instant and a duration (ADR 0007). *)
 
 type _ ty = Int : int64 ty | Bool : bool ty
 
@@ -15,11 +17,28 @@ module Measure : sig
   type t =
     | Unitless  (** A dimensionless score or ordinal, e.g. a priority. *)
     | Named of string
-        (** A named unit such as ["tick"] or ["memory_unit"]. Two named units
-            are compatible only if their names are equal. *)
+        (** A named base unit such as ["tick"] or ["memory_unit"]. *)
+    | Product of (string * int) list
+        (** A product of base units with integer exponents, e.g.
+            [Product [ ("token", 1); ("tick", -1) ]] for tokens per tick.
+            Usually built with {!mul}, {!div} or {!per}. *)
+
+  val normalize : t -> (string * int) list
+  (** The canonical form: base units sorted by name, exponents summed, zero
+      exponents removed. [Unitless] is [[]]; [Named u] is [[(u, 1)]]. *)
 
   val equal : t -> t -> bool
+  (** Equality of canonical forms: [Named "a"] equals [Product [ ("a", 1) ]],
+      and [Product []] equals [Unitless]. *)
+
+  val mul : t -> t -> t
+  val div : t -> t -> t
+
+  val per : t -> t -> t
+  (** [per a b] is [div a b], for reading: [per token tick]. *)
+
   val to_string : t -> string
+  (** E.g. ["unitless"], ["tick"], ["token/tick"], ["replica*cpu_milli"]. *)
 end
 
 val checked_add : int64 -> int64 -> int64 option
@@ -27,3 +46,14 @@ val checked_add : int64 -> int64 -> int64 option
 
 val checked_sub : int64 -> int64 -> int64 option
 (** [checked_sub a b] is [Some (a - b)], or [None] on signed 64-bit overflow. *)
+
+val checked_mul : int64 -> int64 -> int64 option
+(** [checked_mul a b] is [Some (a * b)], or [None] on signed 64-bit overflow. *)
+
+val floor_div : int64 -> int64 -> int64 option
+(** [floor_div a b] is [Some ⌊a / b⌋], rounding toward negative infinity. [None]
+    if [b = 0] or the quotient overflows ([min_int / -1]). *)
+
+val ceil_div : int64 -> int64 -> int64 option
+(** [ceil_div a b] is [Some ⌈a / b⌉], rounding toward positive infinity. [None]
+    under the same conditions as {!floor_div}. *)

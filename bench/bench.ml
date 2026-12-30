@@ -52,3 +52,32 @@ let () =
       Printf.printf "%8d  %12.2f %10d  %12.2f %10d  %b\n" n (t1 *. 1000.) n1
         (t2 *. 1000.) n2 (r1 = r2))
     [ 1_000; 10_000; 100_000; 1_000_000 ]
+
+(* Filter, untraced versus traced: the untraced run should do no diagnostic
+   work, and the traced run should grow linearly (the filter trace is a
+   linear merge, not per-candidate membership tests). *)
+let () =
+  print_newline ();
+  Printf.printf "%8s  %14s  %14s\n" "n" "filter ms" "filter traced ms";
+  List.iter
+    (fun n ->
+      let jobs =
+        List.init n (fun i ->
+            {
+              id = Printf.sprintf "j%07d" i;
+              priority = Int64.of_int (i mod 100);
+              seq = Int64.of_int i;
+            })
+      in
+      let set =
+        Result.get_ok (Candidate_set.of_list ~id:(fun j -> j.id) jobs)
+      in
+      let p =
+        match Check.policy Policy.(filter Expr.(lt priority (int 50L))) with
+        | Ok c -> c
+        | Error _ -> failwith "check"
+      in
+      let _, t1, _ = time (fun () -> Eval.run p () set) in
+      let _, t2, _ = time (fun () -> Eval.run_traced p () set) in
+      Printf.printf "%8d  %14.2f  %14.2f\n" n (t1 *. 1000.) (t2 *. 1000.))
+    [ 1_000; 10_000; 100_000 ]

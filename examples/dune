@@ -5,7 +5,10 @@
   inference_requests
   work_allocation
   round_robin
-  rate_limiter)
+  rate_limiter
+  token_bucket
+  retry_backoff
+  autoscaler)
  (libraries policy_algebra))
 
 (executables

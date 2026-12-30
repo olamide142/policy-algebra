@@ -19,7 +19,7 @@
    annotation does not allow. *)
 
 type cmp = Lt | Le | Eq | Ge | Gt
-type arith = Add | Sub | Min | Max
+type arith = Add | Sub | Min | Max | Mul | Div_floor | Div_ceil
 type scope = Scope
 
 type ('s, 'c, 'a) t =
@@ -52,6 +52,9 @@ let add a b = Arith (Add, a, b)
 let sub a b = Arith (Sub, a, b)
 let min_ a b = Arith (Min, a, b)
 let max_ a b = Arith (Max, a, b)
+let mul a b = Arith (Mul, a, b)
+let div_floor a b = Arith (Div_floor, a, b)
+let div_ceil a b = Arith (Div_ceil, a, b)
 let cmp op a b = Cmp (op, a, b)
 let lt a b = Cmp (Lt, a, b)
 let le a b = Cmp (Le, a, b)
@@ -63,15 +66,30 @@ let or_ a b = Or (a, b)
 let not_ a = Not a
 let in_range ~lo ~hi x = And (Cmp (Le, lo, x), Cmp (Le, x, hi))
 
-(* Unit of an expression, for [Check]. Literals have no unit and adopt their
-   partner's. An arithmetic result takes the unit of its first operand that
-   has one; [Check] separately requires the two operands to agree. *)
+(* Unit of an expression, for [Check]. [None] means "no unit of its own": a
+   literal, or arithmetic on literals only.
+   - Additive operators: the result takes the unit of its first operand that
+     has one, so a literal adopts its partner's unit; [Check] separately
+     requires the two operands to agree.
+   - Multiplicative operators: a literal is a dimensionless scalar, so
+     [2 * x] has [x]'s unit and [1000 / x] has the inverse of [x]'s unit. *)
 let rec measure : type s c a. (s, c, a) t -> Value.Measure.t option = function
   | Field f -> Some (Feature.measure f)
   | Snapshot f -> Some (Feature.snapshot_measure f)
   | Ctx e -> measure e
-  | Arith (_, a, b) -> (
+  | Arith ((Add | Sub | Min | Max), a, b) -> (
       match measure a with Some m -> Some m | None -> measure b)
+  | Arith (Mul, a, b) -> (
+      match (measure a, measure b) with
+      | None, None -> None
+      | Some m, None | None, Some m -> Some m
+      | Some x, Some y -> Some (Value.Measure.mul x y))
+  | Arith ((Div_floor | Div_ceil), a, b) -> (
+      match (measure a, measure b) with
+      | None, None -> None
+      | Some m, None -> Some m
+      | None, Some m -> Some (Value.Measure.div Unitless m)
+      | Some x, Some y -> Some (Value.Measure.div x y))
   | Int _ | Bool _ | Cmp _ | And _ | Or _ | Not _ -> None
 
 let arith_to_string = function
@@ -79,6 +97,9 @@ let arith_to_string = function
   | Sub -> "-"
   | Min -> "min"
   | Max -> "max"
+  | Mul -> "*"
+  | Div_floor -> "/"
+  | Div_ceil -> "/^"
 
 let cmp_to_string = function
   | Lt -> "<"
@@ -93,9 +114,13 @@ let rec to_string : type s c a. (s, c, a) t -> string = function
   | Field f -> Feature.name f
   | Snapshot f -> Feature.snapshot_name f
   | Ctx e -> to_string e
-  | Arith (((Add | Sub) as op), a, b) ->
+  | Arith (((Add | Sub | Mul) as op), a, b) ->
       Printf.sprintf "(%s %s %s)" (to_string a) (arith_to_string op)
         (to_string b)
+  | Arith (Div_floor, a, b) ->
+      Printf.sprintf "floor(%s / %s)" (to_string a) (to_string b)
+  | Arith (Div_ceil, a, b) ->
+      Printf.sprintf "ceil(%s / %s)" (to_string a) (to_string b)
   | Arith (((Min | Max) as op), a, b) ->
       Printf.sprintf "%s(%s, %s)" (arith_to_string op) (to_string a)
         (to_string b)
@@ -130,12 +155,19 @@ let compare_with op x y =
   | Gt -> c > 0
 
 (* Checked arithmetic. [None] means signed 64-bit overflow. *)
+(* [Error `Zero] is a zero divisor; [Error `Overflow] any other failure. The
+   divisor is tested first, so [x / 0] is always a division error. *)
 let compute op x y =
+  let overflow = function Some v -> Ok v | None -> Error `Overflow in
   match op with
-  | Add -> Value.checked_add x y
-  | Sub -> Value.checked_sub x y
-  | Min -> Some (if Int64.compare x y <= 0 then x else y)
-  | Max -> Some (if Int64.compare x y >= 0 then x else y)
+  | Add -> overflow (Value.checked_add x y)
+  | Sub -> overflow (Value.checked_sub x y)
+  | Mul -> overflow (Value.checked_mul x y)
+  | (Div_floor | Div_ceil) when y = 0L -> Error `Zero
+  | Div_floor -> overflow (Value.floor_div x y)
+  | Div_ceil -> overflow (Value.ceil_div x y)
+  | Min -> Ok (if Int64.compare x y <= 0 then x else y)
+  | Max -> Ok (if Int64.compare x y >= 0 then x else y)
 
 (* The evaluator. [candidate] is the candidate's id for error reports, or
    [None] when evaluating a context expression. Left operand before right;
@@ -176,9 +208,12 @@ let rec eval_in : type s c a.
           | Error err -> Error err
           | Ok y -> (
               match compute op x y with
-              | Some v -> Ok v
-              | None -> Error (Error.Overflow { expr = to_string e; candidate })
-              )))
+              | Ok v -> Ok v
+              | Error `Zero ->
+                  Error
+                    (Error.Division_by_zero { expr = to_string e; candidate })
+              | Error `Overflow ->
+                  Error (Error.Overflow { expr = to_string e; candidate }))))
   | Cmp (op, a, b) -> (
       match eval_in snap candidate cand a with
       | Error err -> Error err

@@ -42,7 +42,18 @@ val rank_take1_to_best : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
     Preserves decision, success and error (law R1): both evaluate every key of
     every candidate in set order, and use the same total order. *)
 
-val simplify : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
+(** The equivalence a combined rewrite must preserve ([docs/algebra-laws.md],
+    "Equivalence"). *)
+type preserve =
+  | Exact  (** [≡]: decision, success and the first error. *)
+  | Decision_and_success
+      (** [≈s]: decision and success; the first error may differ. *)
+
+val simplify :
+  preserve:preserve -> ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
 (** [fold_conditions], [right_associate], [drop_true_filters], [eliminate_id],
-    [fuse_filters], then [rank_take1_to_best]. Preserves decision and success;
-    may change which error is reported (because of [fuse_filters]). *)
+    [fuse_filters] (only with [~preserve:Decision_and_success]), then
+    [rank_take1_to_best]. Every step preserves at least [≈s], which is a
+    congruence, so the composition preserves [≈s]; with [~preserve:Exact] every
+    step preserves [≡], so it preserves [≡]. The caller must choose: there is no
+    default strength. *)
