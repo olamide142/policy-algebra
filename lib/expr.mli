@@ -94,13 +94,13 @@ val uniform :
   stream:string ->
   ('s, 'c, int64) t ->
   ('s, 'c, int64) t
-(** [uniform ~seed ~stream bound] is a uniform draw from 0 (inclusive) to [bound] (exclusive)
-    (ADR 0011): a pure function of the seed's value, the stream name, the
-    candidate's identity (in a candidate expression) and the bound, specified
-    by {!Value.uniform}. The seed is a context expression, so the caller
-    supplies randomness explicitly (README ξ); evaluating with the same seed
-    gives the same draw. Different streams give independent draws, and so do
-    different candidates within one stream. A bound [<= 0] is
+(** [uniform ~seed ~stream bound] is a uniform draw from 0 (inclusive) to
+    [bound] (exclusive) (ADR 0011): a pure function of the seed's value, the
+    stream name, the candidate's identity (in a candidate expression) and the
+    bound, specified by {!Value.uniform}. The seed is a context expression, so
+    the caller supplies randomness explicitly (README ξ); evaluating with the
+    same seed gives the same draw. Different streams give independent draws, and
+    so do different candidates within one stream. A bound [<= 0] is
     {!Error.Invalid_bound}. The result has the bound's unit. *)
 
 val div_floor : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
