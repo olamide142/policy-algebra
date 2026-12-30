@@ -32,6 +32,27 @@ type t =
   | Stale_snapshot of { proposed : int64; current : int64 }
       (** A proposal was made against an older snapshot version than the current
           authoritative one. *)
+  | Unregistered_feature of { feature : string }
+      (** A policy uses a feature that the registry does not declare. *)
+  | Volatile_feature of { feature : string; reason : string }
+      (** A policy uses a feature declared volatile (not a function of the
+          snapshot); its value must be captured in the snapshot first. *)
+  | Invalid_contract of { feature : string; reason : string }
+      (** A feature contract is malformed or inconsistent with the registry. *)
+  | Dependency_cycle of string list
+      (** Derived features depend on each other in a cycle. *)
+  | Stale_feature of { feature : string; age : int64 option; max_age : int64 }
+      (** A feature is older than its contract allows ([age] is [None] when the
+          adapter reported no age). *)
+  | Contract_violation of {
+      feature : string;
+      candidate : string option;
+      reason : string;
+    }
+      (** An audited value broke its contract ({!Audit}): a getter answered
+          differently on the same input, a value was out of its declared range,
+          a never-missing feature was missing, or a memory accessor broke the
+          lens laws. *)
   | Shared_stream of { stream : string }
       (** Two composed components draw from the same random stream
           ({!Compose.check}). *)

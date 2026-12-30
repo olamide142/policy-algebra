@@ -71,3 +71,18 @@ val snapshot_id : ('s, 'a) snapshot -> Id.t
 val snapshot_name : ('s, 'a) snapshot -> string
 val snapshot_measure : ('s, 'a) snapshot -> Value.Measure.t
 val get_snapshot : ('s, 'a) snapshot -> 's -> 'a option
+val ty : ('s, 'c, 'a) t -> 'a Value.ty
+val snapshot_ty : ('s, 'a) snapshot -> 'a Value.ty
+
+val instrument :
+  (('s -> 'c -> 'a option) -> 's -> 'c -> 'a option) ->
+  ('s, 'c, 'a) t ->
+  ('s, 'c, 'a) t
+(** [instrument f k] is [k] with its getter replaced by [f (get k)]: the same
+    feature identity, observed. For debugging tools such as {!Audit}; a wrapper
+    that changes values makes a different feature under the same name. *)
+
+val instrument_snapshot :
+  (('s -> 'a option) -> 's -> 'a option) ->
+  ('s, 'a) snapshot ->
+  ('s, 'a) snapshot

@@ -33,6 +33,8 @@ let () =
       ("stateful", Stateful_tests.unit_tests);
       ("composition counterexamples", Stateful_laws.unit_tests);
       ("composition laws", Stateful_laws.properties);
+      ("contracts", Contract_tests.unit_tests);
+      ("contract properties", Contract_tests.properties);
       ("stateful properties", Stateful_tests.properties);
       ( "operator laws",
         List.map (QCheck_alcotest.to_alcotest ~rand) Operator_laws.all );

@@ -19,6 +19,9 @@
   %{cmi:../lib/candidate_set}
   %{cmi:../lib/check}
   %{cmi:../lib/compose}
+  %{cmi:../lib/contract}
+  %{cmi:../lib/registry}
+  %{cmi:../lib/audit}
   %{cmi:../lib/error}
   %{cmi:../lib/env}
   %{cmi:../lib/eval}

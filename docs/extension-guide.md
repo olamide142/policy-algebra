@@ -5,6 +5,7 @@
 2. Declare one `Feature.candidate` per observation and one `Feature.snapshot` per context quantity, each with a namespace, name, value type and unit (`Value.Measure`). A getter returns `None` when a value is missing. Getters must be pure.
 3. Build a `Candidate_set` with `Candidate_set.of_list ~id`.
 4. Compose policies from `Policy` and `Expr`, then run them with `Eval.check_and_run`, or `Check.policy` followed by `Eval.run` / `Eval.run_traced`.
+5. Optionally, declare a `Contract` for each feature and build a `Registry`. In production, check policies with `Registry.check_policy` and inputs with `Registry.check_freshness`. In tests, wrap features with `Audit.candidate` / `Audit.snapshot` and assert that `Audit.violations` is empty ([feature-contracts.md](feature-contracts.md)). See `Inference_requests.contracts`.
 
 See `examples/inference_requests.ml` and `examples/work_allocation.ml`. They share `examples/acceptance.ml` unchanged.
 

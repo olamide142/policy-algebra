@@ -14,6 +14,16 @@ type t =
   | Invalid_bound of { expr : string; candidate : string option; bound : int64 }
   | Division_by_zero of { expr : string; candidate : string option }
   | Stale_snapshot of { proposed : int64; current : int64 }
+  | Unregistered_feature of { feature : string }
+  | Volatile_feature of { feature : string; reason : string }
+  | Invalid_contract of { feature : string; reason : string }
+  | Dependency_cycle of string list
+  | Stale_feature of { feature : string; age : int64 option; max_age : int64 }
+  | Contract_violation of {
+      feature : string;
+      candidate : string option;
+      reason : string;
+    }
   | Shared_stream of { stream : string }
   | Conflicting_write of { cell : string }
   | Outcome_read_in_decision of { feature : string }
@@ -57,6 +67,27 @@ let to_string = function
       Printf.sprintf "division by zero in %s for candidate %S" expr c
   | Division_by_zero { expr; candidate = None } ->
       Printf.sprintf "division by zero in %s" expr
+  | Unregistered_feature { feature } ->
+      Printf.sprintf "feature %s is not registered" feature
+  | Volatile_feature { feature; reason } ->
+      Printf.sprintf
+        "feature %s is volatile (%s): capture its value in the snapshot" feature
+        reason
+  | Invalid_contract { feature; reason } ->
+      Printf.sprintf "contract of %s: %s" feature reason
+  | Dependency_cycle names ->
+      "derived features form a cycle: " ^ String.concat " -> " names
+  | Stale_feature { feature; age = Some age; max_age } ->
+      Printf.sprintf "feature %s is %Ld old, more than its maximum age %Ld"
+        feature age max_age
+  | Stale_feature { feature; age = None; max_age } ->
+      Printf.sprintf
+        "feature %s has a maximum age of %Ld but its age was not reported"
+        feature max_age
+  | Contract_violation { feature; candidate; reason } ->
+      Printf.sprintf "feature %s%s broke its contract: %s" feature
+        (match candidate with Some c -> " for candidate " ^ c | None -> "")
+        reason
   | Shared_stream { stream } ->
       Printf.sprintf
         "random stream %S is used by two composed components (their draws \

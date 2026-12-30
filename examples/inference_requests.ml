@@ -77,3 +77,36 @@ let fixture =
 
 let snapshot = { version = 42L; now_tick = 15L; memory_available = 5L }
 let candidates requests = Candidate_set.of_list ~id:(fun r -> r.id) requests
+
+(* Feature contracts (ADR 0013): what this adapter promises about each
+   feature. Request fields come from the request queue and are always
+   present; [estimate_ticks] is derived from the request's model and prompt
+   size by an estimator; snapshot fields come from the scheduler's view of
+   the node and must be recent. *)
+let contracts =
+  let field ?range ?(source = "request_queue") k description =
+    Contract.candidate ~description ~source ~missing:Never_missing ?range k
+  in
+  let node k description =
+    Contract.snapshot ~description ~source:"node_monitor" ~missing:Never_missing
+      ~max_age:5L k
+  in
+  [
+    field enqueue_seq "position in the arrival order" ~range:(0L, Int64.max_int);
+    field arrival "tick the request arrived" ~range:(0L, Int64.max_int);
+    field estimate "estimated service time" ~range:(1L, 1_000_000L)
+      ~source:"estimator";
+    field deadline "tick by which the request must finish"
+      ~range:(0L, Int64.max_int);
+    field memory "memory the request needs" ~range:(0L, 1_000_000L);
+    field priority "caller-assigned priority" ~range:(0L, 9L);
+    node memory_available "free memory on the node";
+    node now "the snapshot's clock";
+    Contract.snapshot version ~description:"snapshot version"
+      ~source:"scheduler" ~missing:Never_missing;
+  ]
+
+let registry () =
+  match Registry.of_list contracts with
+  | Ok r -> r
+  | Error es -> failwith (String.concat "; " (List.map Error.to_string es))

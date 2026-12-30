@@ -73,6 +73,11 @@ graph TD
   Check --> Transition
   Transition --> Stateful
   Eval --> Stateful
+  Stateful --> Compose
+  Feature --> Contract
+  Contract --> Registry
+  Stateful --> Registry
+  Registry --> Audit
 ```
 
 | Layer | Modules | Responsibility |
@@ -87,6 +92,7 @@ graph TD
 | Semantics | `Eval` | the reference interpreter and trace |
 | Boundary | `Proposal` | decisions stamped with snapshot version and read set; staleness check |
 | Library | `Named`, `Rewrite` | named policies; law-justified transformations |
+| Contracts | `Contract`, `Registry`, `Audit` | what adapters promise about features; registry consistency, use checks, partiality, lineage, freshness; debug-mode audit of getters and memory lenses ([feature-contracts.md](feature-contracts.md)) |
 | State | `Memory`, `Outcome`, `Env`, `Transition`, `Stateful`, `Compose` | declared memory cells; decision summaries; the stateful environment and its features; symbolic transitions and their deltas; step and reference simulator; composition of stateful policies |
 
 Dependencies point one way. No core module imports an example, and nothing in `lib/` knows what a request, job, memory or money is.
@@ -145,6 +151,9 @@ Every law, rewrite and check of the stateless algebra therefore applies to the d
 ### 3.11 Simultaneous transitions (`Transition.apply`)
 `apply` first evaluates every applicable right-hand side against the pre-step environment, producing a list of pending writes (cell name plus a commit closure). Only then are the writes applied. So no right-hand side observes another's write, `all` is order-independent, a failing right-hand side leaves no partial write, and a cell written twice is detected by name (`Conflicting_write`). A register's value is a context expression, so a register write cannot depend on a candidate (`compile_fail/set_from_candidate.ml`); per-candidate writes use `set_each` on a table.
 
+### 3.12 Contracts as data, audit as instrumentation (`Contract`, `Registry`, `Audit`)
+A contract is a record keyed by feature name; the registry is an ordered list of them. Neither holds getters, so both can be printed and, later, serialized. Checks against a registry are a separate pass from `Check.policy`, so a policy is valid with no registry at all. The audit is the one deliberately impure module: `Feature.instrument` rewraps a getter under the same identity to call it twice and log violations in a mutable log. Evaluation itself is untouched, and the first answer is returned, so audited and unaudited runs agree (CT4).
+
 ## 4. Where each invariant lives
 
 | Invariant | Enforced by | Checked by tests |
@@ -173,6 +182,9 @@ Every law, rewrite and check of the stateless algebra therefore applies to the d
 | Same inputs, same history | `Stateful.simulate` is pure | `ST1` |
 | Composite steps are atomic, and conflicts are errors | `Transition.union`; `Compose.step_delta` commits once | `C10`, `T4`, `P1` |
 | Sequential and simultaneous composition agree on non-interfering parts | `Transition.reads` / `writes`, `Compose.non_interfering` | `T5`, `P3` (laws in [stateful-semantics.md](stateful-semantics.md)) |
+| Policies use only registered, consistent, deterministic features | `Registry.check_policy`, `Registry.validate` (optional) | `CT1`, `CT2`, `CT7` |
+| `Missing_feature` only for features that may be missing | contracts plus `Registry.partial` | `CT6` |
+| Getters are pure and in range; memory accessors are lenses (detected, not proved) | `Audit` (debug mode) | `CT4`, `CT5` |
 | Composed components draw independent randomness | `Compose.check` (`Shared_stream`) | `R1` |
 | An aggregate ranges over the right members and handles the empty case explicitly | `Policy.members` witness; `Min_or`/`Max_or` defaults | `AG1`, `compile_fail/count_wrong_members.ml` |
 | An aggregate guard never changes its input | `Eval.go` (`Require` case) | `AG3` |
@@ -221,6 +233,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Aggregates | `test/aggregate_tests.ml` | aggregates against references (AG1, AG2), aggregate guards (AG3), quorum (QU1), unit checks, allocations |
 | Numeric decisions | `test/numeric_tests.ml` | `compute` (N1, C8, trace), transitions reading the output, PID against a reference (PID1, PID2), autoscaler agreement (AS2) |
 | Composition | `test/stateful_laws.ml` | transition laws T1–T8 and policy laws P1–P6 on random transitions with errors and conflicts; counterexamples C9–C11; randomness R1–R2 |
+| Contracts | `test/contract_tests.ml` | registry consistency, use checks, partiality, lineage, freshness, getter and lens audits, inference registry |
 | Events | `test/cache_tests.ml` | `react`, and LRU/LFU caches against reference caches (CA1, CA2) |
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
@@ -238,7 +251,7 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 6a)
+## 9. Known limitations (after Phase 6b)
 
 - **Missing:**
   - no fixed-point or rational type, and no exact `a × b / c` with a wide intermediate (ADR 0007);
@@ -254,5 +267,5 @@ When changing core code, also check that the tests can fail: temporarily break t
   - `Proposal.validate` checks only the snapshot version; a proposal does not yet carry a stateful step's proposed memory;
   - conflict detection in a transition is quadratic in the number of writes.
 - **External review:** findings and their status are tracked in [review-notes.md](review-notes.md).
-- **Assumed, not checked:** purity of adapter getters and memory accessors; memory accessors are lawful lenses (read your write, independent cells, last write wins); setters return a new value rather than mutating.
+- **Assumed, not proved:** purity of adapter getters, contracts' missingness and ranges, and the memory lens laws (read your write, independent cells, last write wins). `Audit` can detect violations in a run but cannot prove their absence ([feature-contracts.md](feature-contracts.md)).
 - **Static analysis is coarse:** read and write sets are per cell name (a table is one cell), so the composition laws' side conditions are sufficient, not necessary.

@@ -16,6 +16,7 @@ type ('s, 'c) features = {
 type ('s, 'c) case = {
   name : string;
   policy : string;
+  features : Feature.Id.t list;  (** Used features, for contract checks. *)
   run : 's -> 'c Candidate_set.t -> (string, Error.t list) result;
 }
 
@@ -31,6 +32,7 @@ let case name policy show =
   {
     name;
     policy = Inspect.to_string policy;
+    features = Inspect.feature_uses policy;
     run = (fun snap set -> Result.map show (Eval.check_and_run policy snap set));
   }
 
