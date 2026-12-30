@@ -4,6 +4,8 @@ This document gives the meaning of stateful policies, their memory updates and t
 
 Implementation: `lib/cell.ml` (identities, footprints), `lib/memory.ml` (schemas), `lib/transition.ml` (deltas), `lib/stateful.ml` (one policy), `lib/compose.ml` (composition). Tests: `test/stateful_laws.ml` (T1–T8, P1–P7, C9–C11, R1–R2), `test/hardening_tests.ml` (H1–H9, C15, R3–R5), plus `test/stateful_tests.ml`, `test/cache_tests.ml` and `test/random_tests.ml`. Decision records: ADR [0012](adr/0012-stateful-composition.md) (composition), [0015](adr/0015-checked-execution.md) (checked execution), [0016](adr/0016-memory-identity.md) (identity), [0017](adr/0017-dependency-classification.md) (dependencies), [0018](adr/0018-units-across-steps.md) (units), [0019](adr/0019-stochastic-semantics.md) (randomness), [0020](adr/0020-evidence-and-assumptions.md) (evidence).
 
+**Machine-checked (ADR [0024](adr/0024-formal-verification.md)).** D1–D5, L1–L2, T1–T8 and P3 are proved in Lean about a model of this section (`formal/PolicyAlgebra/Memory.lean`, `Transition.lean`, `TransitionLaws.lean`, `Compose.lean`), with A1 and A2 as hypotheses. "Proof (Lean)" below marks them. They hold for the OCaml code as far as the conformance tests show that it agrees with the model: that is tested, not proved. See [formal/ledger.md](formal/ledger.md).
+
 ## 0. Kinds of evidence
 
 Every claim below is labelled with the evidence for it ([ADR 0020](adr/0020-evidence-and-assumptions.md)):
@@ -42,11 +44,11 @@ set (set m c v) c v' = set m c v'   (the last write wins, as observed by gets)
 
 | # | Fact | Evidence |
 |---|---|---|
-| D1 | `∅` is a unit for `⊎` and `▷` | Proof (definitions) |
-| D2 | `▷` is associative | Proof (definitions) |
-| D3 | `⊎` is associative and commutative where defined; which conflict is reported depends on the order | Proof (definitions) |
-| D4 | `dom δ₁ ∩ dom δ₂ = ∅ ⇒ δ₁ ⊎ δ₂ = δ₁ ▷ δ₂` | Proof (definitions) |
-| D5 | `m ⊕ (δ₁ ▷ δ₂) = (m ⊕ δ₁) ⊕ δ₂`, as observed by gets of declared cells | Proof from A1 |
+| D1 | `∅` is a unit for `⊎` and `▷` | Proof (definitions); Proof (Lean) `Delta.d1_*` |
+| D2 | `▷` is associative | Proof (definitions); Proof (Lean) `Delta.d2` |
+| D3 | `⊎` is associative and commutative where defined; which conflict is reported depends on the order | Proof (definitions); Proof (Lean) `Delta.d3_assoc`, `d3_comm` |
+| D4 | `dom δ₁ ∩ dom δ₂ = ∅ ⇒ δ₁ ⊎ δ₂ = δ₁ ▷ δ₂` | Proof (definitions); Proof (Lean) `Delta.d4` |
+| D5 | `m ⊕ (δ₁ ▷ δ₂) = (m ⊕ δ₁) ⊕ δ₂`, as observed by gets of declared cells | Proof from A1; Proof (Lean) `Delta.d5` |
 
 ## 2. Transitions
 
@@ -74,8 +76,8 @@ unchanged             = all []  = ∅
 
 | # | Lemma | Evidence |
 |---|---|---|
-| L1 | **Read soundness.** If every feature's classification is true (A2), `R(E) = Within L`, and `m`, `m'` agree on every cell of every location in `L`, then `E(s, m, o) = E(s, m', o)`, errors included. The same holds for transitions: `⟦t⟧(s, m, o) = ⟦t⟧(s, m', o)` when `m`, `m'` agree on `R(t)`. | Proof by induction on `E` (and `t`): a `Memory l` feature reads only cells of `l`; `Domain` and `Outcome` features read no memory; `Anything` makes `R` unbounded, excluded by hypothesis. Uses A2. |
-| L2 | **Write soundness.** `dom ⟦t⟧(e) ⊆ cells(W(t))`. | Proof by induction on `t`: only `set` and `set_each` produce writes, to their own location. |
+| L1 | **Read soundness.** If every feature's classification is true (A2), `R(E) = Within L`, and `m`, `m'` agree on every cell of every location in `L`, then `E(s, m, o) = E(s, m', o)`, errors included. The same holds for transitions: `⟦t⟧(s, m, o) = ⟦t⟧(s, m', o)` when `m`, `m'` agree on `R(t)`. | Proof by induction on `E` (and `t`): a `Memory l` feature reads only cells of `l`; `Domain` and `Outcome` features read no memory; `Anything` makes `R` unbounded, excluded by hypothesis. Uses A2. Proof (Lean) `l1`, for transitions over readers (expressions abstracted; A2 is `Reader.Sound`). |
+| L2 | **Write soundness.** `dom ⟦t⟧(e) ⊆ cells(W(t))`. | Proof by induction on `t`: only `set` and `set_each` produce writes, to their own location. Proof (Lean) `l2`. |
 
 ## 3. Policies and steps
 
@@ -128,14 +130,14 @@ Unless noted, every law assumes A1 (lens laws) and A3 (deterministic getters). L
 
 | # | Law | Relation | Condition | Evidence |
 |---|---|---|---|---|
-| T1 | `all [t] = t`, `seq unchanged t = t = seq t unchanged` | ≡ | none | Proof; Test T1 |
-| T2 | `seq (seq a b) c = seq a (seq b c)` | ≡ | none | Proof (D2, D5); Test T2 |
-| T3 | `all [all [a; b]; c] = all [a; b; c] = all [a; all [b; c]]` | ≈s, equal values | none | Proof (D3); Test T3 |
-| T4 | `all [a; b] = all [b; a]` | ≈s, equal values | none | Proof (D3); Test T4 |
-| T5 | `seq a b = all [a; b]` | ≡ | `disjoint(W(a), R(b) ∪ W(b))` | Proof (L1, L2, D4); Test T5 |
-| T6 | `seq a b = seq b a` | ≈s | T5's condition both ways | Proof (T5, T4); Test T6 |
-| T7 | `when c (all ts) = all (map (when c) ts)` | ≡ | `ts` nonempty | Proof; Test T7 |
-| T8 | `when c (seq a b) = seq (when c a) (when c b)` | ≡ | `disjoint(W(a), R(c))` | Proof (L1); Test T8 |
+| T1 | `all [t] = t`, `seq unchanged t = t = seq t unchanged` | ≡ | none | Proof; Proof (Lean) `t1_*`; Test T1 |
+| T2 | `seq (seq a b) c = seq a (seq b c)` | ≡ | none | Proof (D2, D5); Proof (Lean) `t2`; Test T2 |
+| T3 | `all [all [a; b]; c] = all [a; b; c] = all [a; all [b; c]]` | ≈s, equal values | none | Proof (D3); Proof (Lean) `t3`; Test T3 |
+| T4 | `all [a; b] = all [b; a]` | ≈s, equal values | none | Proof (D3); Proof (Lean) `t4`; Test T4 |
+| T5 | `seq a b = all [a; b]` | ≡ | `disjoint(W(a), R(b) ∪ W(b))` | Proof (L1, L2, D4); Proof (Lean) `t5`; Test T5 |
+| T6 | `seq a b = seq b a` | ≈s | T5's condition both ways | Proof (T5, T4); Proof (Lean) `t6`; Test T6 |
+| T7 | `when c (all ts) = all (map (when c) ts)` | ≡ | `ts` nonempty | Proof; Proof (Lean) `t7`; Test T7 |
+| T8 | `when c (seq a b) = seq (when c a) (when c b)` | ≡ | `disjoint(W(a), R(c))` | Proof (L1); Proof (Lean) `t8`; Test T8 |
 
 **Proofs.**
 - **T1.** `⟦all [t]⟧ = ∅ ⊎ ⟦t⟧ = ⟦t⟧` (D1). `⟦seq unchanged t⟧(e) = ∅ ▷ ⟦t⟧(e[m := m ⊕ ∅]) = ⟦t⟧(e)`, and symmetrically for `seq t unchanged`.
@@ -157,13 +159,15 @@ Unless noted, every law assumes A1 (lens laws) and A3 (deterministic getters). L
 - **C10.** `seq (a := 1) (a := 2)` gives `a = 2`; `all [a := 1; a := 2]` is `Conflicting_write a`.
 - **C11.** `when (a < 2) (seq (a := 5) (b := 9))` writes `b`; the distributed form does not.
 
+C9–C11 are also checked in Lean on a concrete two-register memory (`Examples.c9_*`, `c10_*`, `c11_*`).
+
 ### Policies
 
 | # | Law | Relation | Condition | Evidence |
 |---|---|---|---|---|
 | P1 | `par A B = swap ∘ par B A` | ≈s | none | Sketch (T4 lifted); Test P1 |
 | P2 | `seq` associative up to re-pairing; `par` likewise | ≡ (`seq`), ≈s (`par`) | none | Sketch (T2, T3 lifted); Test P2 |
-| P3 | `seq A B = par A B` | ≡ | `Compose.non_interfering A B` (`disjoint(W(A), R(B) ∪ W(B))`) | Proof (L1 on `B`'s decision and transitions, L2, D4); Test P3 |
+| P3 | `seq A B = par A B` | ≡ | `Compose.non_interfering A B` (`disjoint(W(A), R(B) ∪ W(B))`) | Proof (L1 on `B`'s decision and transitions, L2, D4); Proof (Lean) `p3`; Test P3 |
 | P4 | `of_pure p` has `R = W = ∅`; in `par` with `B`, its output is `⟦p⟧` and the memory is `B`'s | ≡ | none | Proof (every feature is read through `Env.lift`, classified `Domain`); Test P4, H8 |
 | P5 | if `T = when accepted T'` and the decision rejects, the step proposes `m` unchanged | ≡ | none | Proof; Test P5 |
 | P6 | `step` then `react` = `react` then `step` | ≈s | `disjoint(W(E), R(D) ∪ R(T) ∪ W(T))` and `disjoint(W(T), R(E))` | Sketch (L1, L2, D4); Test P6 |

@@ -48,3 +48,24 @@ The reviewer advises against starting the processor or Rust backend until the ma
 | Inspectable, explainable | **Done** (`explain`, fact origins, `required_checks`) |
 | Specification for machine-checked proofs | **Done** ([analysis.md](analysis.md) §10); proposal in [proposals/formal-verification.md](proposals/formal-verification.md) |
 | No portable IR yet | **Held**, by decision |
+
+## Formal verification, M1–M3 (2026-12-30)
+
+| Request | Status |
+|---|---|
+| Lean 4, in `formal/`, Lean and Mathlib pinned | **Done** (Lean `v4.37.1`, Mathlib `v4.37.1` at `58f6e1ab…`; `lean-toolchain`, `lakefile.toml`, `lake-manifest.json`) |
+| Correspondence between documents, OCaml and Lean | **Done** ([formal/correspondence.md](formal/correspondence.md); every Lean module's header names its OCaml files) |
+| Memory cells, deltas, transitions, sequential composition, non-interference | **Done** (M1: D1–D5, L1–L2, T1–T8, P3; C9–C11 as checked counterexamples) |
+| Checked integer, rational, fixed-point arithmetic: representability, rounding, failure | **Done** (M2; law W **corrected**: the unconditioned form was false) |
+| Interval analysis soundness relative to evaluation and contracts | **Done** (M3: I1–I7, Q♯1–Q♯5, S1, S2, V1 and W1 for expressions) |
+| Cross-language conformance with reproducible seeds | **Done** (`test/conformance/gen.ml` + `formal/scripts/Conformance.lean`; seeds 1–5 × 15087 cases, 0 mismatches; byte-identical output per seed) |
+| Boundary cases and counterexamples | **Done** (`Arith.lean`, `Rational.lean`, `Examples.lean`; boundary operands in every conformance run) |
+| No `sorry`/`admit` | **Done** (axiom audit over all 1664 declarations, plus a textual scan; both run in CI) |
+| Axioms, assumptions, trusted components | **Done** ([formal/README.md](formal/README.md) §4–§5) |
+| Theorem ledger | **Done** ([formal/ledger.md](formal/ledger.md)) |
+| Verified model versus tested implementation | **Done**: separated in every document; "Proof (Lean)" only for machine-checked theorems |
+| Reproducible commands, separate CI target | **Done** (`make -C formal …`; `.github/workflows/formal.yml`) |
+| JSON dependency only in the harness | **Done** (`yojson`, `:with-test`, linked only by `test/conformance/dune`) |
+| OCaml semantics and demos preserved | **Done** (no change under `lib/` or `examples/`) |
+| Portable IR | **Held** until M1–M3 are reviewed |
+| Remaining | M4 (policies, P1, P2, P4–P7, S3, V2, memory invariants); S1's conclusion 2 is proved per failure kind, while its per-node form is tested |

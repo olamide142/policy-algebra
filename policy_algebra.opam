@@ -10,6 +10,7 @@ depends: [
   "alcotest" {with-test & >= "1.10"}
   "qcheck-core" {with-test & >= "0.91"}
   "qcheck-alcotest" {with-test & >= "0.91"}
+  "yojson" {with-test & >= "2.0"}
   "ocamlformat" {with-dev-setup & = "0.30.0"}
   "odoc" {with-doc}
 ]

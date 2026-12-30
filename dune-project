@@ -28,6 +28,10 @@
    (and
     :with-test
     (>= 0.91)))
+  (yojson
+   (and
+    :with-test
+    (>= 2.0)))
   (ocamlformat
    (and
     :with-dev-setup

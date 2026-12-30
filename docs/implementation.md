@@ -105,6 +105,7 @@ graph TD
 | Contracts | `Contract`, `Registry`, `Audit` | what adapters promise about features; registry consistency, use checks, partiality, lineage, freshness; debug-mode audit of getters and memory lenses ([feature-contracts.md](feature-contracts.md)) |
 | Identity | `Cell` | structured, schema-owned memory identities (ADR 0016) and read/write footprints (ADR 0017) |
 | State | `Memory`, `Outcome`, `Env`, `Transition`, `Stateful`, `Compose` | declared memory cells; decision summaries; the stateful environment and its features; symbolic transitions and their deltas; step and reference simulator; composition of stateful policies |
+| Formal model (outside `lib/`) | `formal/PolicyAlgebra/*.lean` | a Lean 4 model of `Memory`/`Transition`/`Compose`, `Value`/`Expr`, `Interval`/`Analysis`, and machine-checked proofs of their laws; mapped module by module in [formal/correspondence.md](formal/correspondence.md) |
 
 Dependencies point one way. No core module imports an example, and nothing in `lib/` knows what a request, job, memory or money is.
 
@@ -274,6 +275,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
 | Typing | `test/compile_fail/` | ill-shaped policies must not compile; a positive control must. The rule in `test/dune` lists every library module's `.cmi` as a dependency, so add new modules there. |
+| Conformance | `test/conformance/gen.ml` + `formal/scripts/Conformance.lean` | the OCaml implementation against the Lean model's definitions, on seeded random and boundary cases: arithmetic, rationals, rounding, expression evaluation, the analysis's checks, ranges and widths, transitions. Not run by `dune test`; run by `make -C formal conformance` ([formal/conformance.md](formal/conformance.md)) |
 
 Property tests print their seed. Rerun one with `QCHECK_SEED=<n> dune test --force`.
 
@@ -287,7 +289,7 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`, and rank keys through `Value.Q.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 7b)
+## 9. Known limitations (after formal milestones M1–M3)
 
 - **Missing:**
   - rationals are expression values only: there are no rational features, memory cells or decision outputs, and no fixed-point type with the scale in the type (ADR 0022);
@@ -297,7 +299,7 @@ When changing core code, also check that the tests can fail: temporarily break t
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
   - aggregates (count, sum, min, max; ADR 0010) are policy outputs and guards, not expressions, so a ranking cannot use a candidate's share of a total; there are no vector outputs (ADR 0009);
   - randomness is uniform integers from explicit seeds (ADR 0011); there is no semantics over distributions (exact action probabilities), and draws are not cryptographic;
-  - no serialization or portable IR; no memory schema versioning.
+  - no serialization or portable IR (on hold until the formal milestones are reviewed); no memory schema versioning.
 - **Limited:**
   - units have no conversion between base units and no instant/duration distinction;
   - `Inspect.features` over-approximates the read set under short-circuiting and branches;
@@ -305,6 +307,6 @@ When changing core code, also check that the tests can fail: temporarily break t
   - conflict detection in a transition is quadratic in the number of writes.
 - **External review:** findings and their status are tracked in [review-notes.md](review-notes.md).
 - **Assumed, not proved** (assumptions A1–A6, [stateful-semantics.md](stateful-semantics.md) §7): memory lens laws; truth of adapter-declared classifications (`~purity:Pure`, `Feature.Unsafe`); deterministic getters; feature contracts; summarizers that do not rescale numbers; seeds that are not adversarial. `Audit` can detect some violations in a run but cannot prove their absence.
-- **No machine-checked proofs.** Laws carry hand-written proofs, sketches and property tests ([ADR 0020](adr/0020-evidence-and-assumptions.md)); the correspondence between the documented model and the OCaml code is tested, not proved.
+- **Machine-checked proofs cover a model, not the code.** D1–D5, L1–L2, T1–T8, P3, the arithmetic laws, the interval domain, S1, S2, and V1 and W1 for expressions are proved in Lean about a model of the semantics ([formal/README.md](formal/README.md), [ADR 0024](adr/0024-formal-verification.md)). The correspondence between that model and the OCaml code is tested by the conformance tests, not proved. Policy-level laws (P1, P2, P4–P7, S3), witnesses (V2) and memory invariants still carry hand-written proofs, sketches and property tests ([ADR 0020](adr/0020-evidence-and-assumptions.md), [formal/ledger.md](formal/ledger.md)).
 - **Schema identities are process-local** (generative ids); a portable format needs stable ones.
 - **Static analysis is coarse:** read and write sets are per cell name (a table is one cell), so the composition laws' side conditions are sufficient, not necessary.

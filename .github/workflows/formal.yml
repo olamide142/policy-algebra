@@ -1,0 +1,65 @@
+# Formal verification (docs/formal/README.md). Separate from the OCaml test
+# suite: it builds the Lean model and proofs, audits their axioms, and runs
+# the cross-language conformance tests on fixed seeds.
+name: formal
+
+on:
+  push:
+    paths: ["formal/**", "lib/**", "test/conformance/**", ".github/workflows/formal.yml"]
+  pull_request:
+    paths: ["formal/**", "lib/**", "test/conformance/**", ".github/workflows/formal.yml"]
+  workflow_dispatch:
+
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: formal
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan (toolchain pinned by formal/lean-toolchain)
+        working-directory: .
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}
+      - name: Fetch Mathlib build cache (pinned by lake-manifest.json)
+        run: make cache
+      - name: Build proofs, audit axioms, scan for sorry
+        run: make all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lake-build
+          path: formal/.lake/build
+          retention-days: 1
+
+  conformance:
+    needs: proofs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.3"
+      - name: Install OCaml test dependencies
+        run: opam install . --deps-only --with-test -y
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: formal/.lake
+          key: lake-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: lake-build
+          path: formal/.lake/build
+      - name: Conformance on seeds 1-5
+        run: opam exec -- make -C formal cache sweep SEEDS="1 2 3 4 5" COUNT=2000

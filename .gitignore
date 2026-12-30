@@ -1,3 +1,6 @@
 _build/
 *.install
 _opam/
+
+# Owner's local working drafts (not tracked)
+docs/Policy_Algebra_Paper_Draft.md

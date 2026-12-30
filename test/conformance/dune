@@ -1,0 +1,8 @@
+; Cross-language conformance (docs/formal/conformance.md). The generator runs
+; the OCaml implementation on seeded random and boundary cases and writes
+; JSON; the Lean model (formal/, `lake exe conformance`) recomputes every case
+; and compares. yojson is used here only, never by the core library.
+
+(executable
+ (name gen)
+ (libraries policy_algebra yojson qcheck-core))

@@ -66,13 +66,13 @@ This is a *product*: the analysis treats features as independent.
 
 | # | Transfer function | Soundness statement (for `x ∈ γ(a)`, `y ∈ γ(b)`) | Evidence |
 |---|---|---|---|
-| I1 | `a ⊔ b` = hull, `a ⊓ b` = intersection | `γ(a) ∪ γ(b) ⊆ γ(a ⊔ b)`; `γ(a ⊓ b) = γ(a) ∩ γ(b)` | Proof |
-| I2 | `[l₁, h₁] + [l₂, h₂] = [l₁+l₂, h₁+h₂]`; `−` as `[l₁−h₂, h₁−l₂]` | `x ± y ∈ γ(a ± b)` | Proof (monotonicity of `+`) |
-| I3 | `×`: the hull of the four corner products | `x·y ∈ γ(a × b)` | Proof (bilinear: on a box, the extremes of `x·y` are at corners) |
-| I4 | `min`, `max` endpoint-wise | `min(x, y) ∈ γ(min♯(a, b))` | Proof |
-| I5 | `div_ρ(a, b)`: split `b` into `b ∩ (−∞, −1]` and `b ∩ [1, ∞)`; the hull of `ρ(corner / corner)` over each part | for `y ≠ 0`, `ρ(x / y) ∈ γ(div_ρ(a, b))` | Proof: on a part, `y` has one sign, so `x / y` is monotone in each argument; every `ρ ∈ {⌊⌋, ⌈⌉, half-even}` is monotone; so the extremes are at corners |
-| I6 | `clip(a) = a ⊓ ℤ₆₄` | the results that survive an overflow check | Proof |
-| I7 | `width(a) = max(sw(l), sw(h))`, with `sw(x)` the least `w` such that `−2^(w−1) ≤ x < 2^(w−1)` | every `x ∈ γ(a)` fits in `width(a)` bits | Proof (`sw` is monotone in `x` for `x ≥ 0` and antitone for `x < 0`) |
+| I1 | `a ⊔ b` = hull, `a ⊓ b` = intersection | `γ(a) ∪ γ(b) ⊆ γ(a ⊔ b)`; `γ(a ⊓ b) = γ(a) ∩ γ(b)` | Proof; Proof (Lean) `Ival.mem_join_*`, `mem_meet`, `mem_of_meet` |
+| I2 | `[l₁, h₁] + [l₂, h₂] = [l₁+l₂, h₁+h₂]`; `−` as `[l₁−h₂, h₁−l₂]` | `x ± y ∈ γ(a ± b)` | Proof (monotonicity of `+`); Proof (Lean) `Ival.mem_add`, `mem_sub` |
+| I3 | `×`: the hull of the four corner products | `x·y ∈ γ(a × b)` | Proof (bilinear: on a box, the extremes of `x·y` are at corners); Proof (Lean) `Ival.mem_mul` |
+| I4 | `min`, `max` endpoint-wise | `min(x, y) ∈ γ(min♯(a, b))` | Proof; Proof (Lean) `Ival.mem_min`, `mem_max` |
+| I5 | `div_ρ(a, b)`: split `b` into `b ∩ (−∞, −1]` and `b ∩ [1, ∞)`; the hull of `ρ(corner / corner)` over each part | for `y ≠ 0`, `ρ(x / y) ∈ γ(div_ρ(a, b))` | Proof: on a part, `y` has one sign, so `x / y` is monotone in each argument; every `ρ ∈ {⌊⌋, ⌈⌉, half-even}` is monotone; so the extremes are at corners. Proof (Lean) `Ival.mem_div`, `mem_divQ` |
+| I6 | `clip(a) = a ⊓ ℤ₆₄` | the results that survive an overflow check | Proof; Proof (Lean) `Ival.mem_clip` |
+| I7 | `width(a) = max(sw(l), sw(h))`, with `sw(x)` the least `w` such that `−2^(w−1) ≤ x < 2^(w−1)` | every `x ∈ γ(a)` fits in `width(a)` bits | Proof (`sw` is monotone in `x` for `x ≥ 0` and antitone for `x < 0`); Proof (Lean) `Ival.sfits_width_of_mem` |
 
 **Booleans.** `𝔹♯ = {(t, f)}` records whether `true` and `false` are possible. Comparisons of intervals decide them from endpoints. For example, `x < y` may be true iff `l₁ < h₂`, and may be false iff `l₂ ≤ h₁`. Evidence: Proof.
 
@@ -91,11 +91,11 @@ Overflow impossible  if  max|N_exact| ≤ 2⁶³ − 1  and  max|D_exact| ≤ 2�
 
 | # | Claim | Evidence |
 |---|---|---|
-| Q♯1 | Lowest terms keep the sign and shrink the magnitude, so `N' ⊇` the possible reduced numerators and `D' ⊇` the denominators. `|value| ≤ |numerator|` since `D ≥ 1`. | Proof |
-| Q♯2 | The overflow condition is **sufficient**: if the unreduced pair fits, the reduced pair fits. It is not necessary (L3). | Proof |
-| Q♯3 | `÷` adds `Division_by_zero` iff `0 ∈ N₂`. The numerator of a value is 0 iff the value is 0, so `N₂` is exact here, while `V₂` is not. | Proof |
-| Q♯4 | Rational comparisons use `V`, rounded outward. That is sound, and coarser than exact (L5). | Proof |
-| Q♯5 | `round_ρ(q) ∈ V`: `V` is an integer interval containing `q`, and `ρ(q)` lies between `⌊q⌋` and `⌈q⌉`. | Proof |
+| Q♯1 | Lowest terms keep the sign and shrink the magnitude, so `N' ⊇` the possible reduced numerators and `D' ⊇` the denominators. `|value| ≤ |numerator|` since `D ≥ 1`. | Proof; Proof (Lean) `mem_reducedNum`, `mem_reducedDen` |
+| Q♯2 | The overflow condition is **sufficient**: if the unreduced pair fits, the reduced pair fits. It is not necessary (L3). | Proof; Proof (Lean) `fitsQ_of_rationalCheck` |
+| Q♯3 | `÷` adds `Division_by_zero` iff `0 ∈ N₂`. The numerator of a value is 0 iff the value is 0, so `N₂` is exact here, while `V₂` is not. | Proof; Proof (Lean), case `div` of `ratOp_sound` |
+| Q♯4 | Rational comparisons use `V`, rounded outward. That is sound, and coarser than exact (L5). | Proof; Proof (Lean) `cmpAbs_soundQ` |
+| Q♯5 | `round_ρ(q) ∈ V`: `V` is an integer interval containing `q`, and `ρ(q)` lies between `⌊q⌋` and `⌈q⌉`. | Proof; Proof (Lean) `roundQ_between` |
 
 ## 4. Abstract semantics
 
@@ -120,7 +120,7 @@ An abstract environment `E` maps features to facts `(R, m)`, or is `Unreachable`
 1. if `⟦e⟧ρ = Ok v`, then `v ∈ γ(⟦e⟧♯E)`;
 2. if `⟦e⟧ρ = Error k`, raised at node `n`, then the check `(n, k)` is not Impossible.
 
-*Evidence:* Sketch, by structural induction on `e` using I1–I7 and Q♯1–Q♯5. The case `and_` uses S2. Test AN-S checks both conclusions on random expressions, assumptions and valuations, against the real evaluator.
+*Evidence:* **Proof (Lean)** `soundI`, `soundB`, `soundQ` (mutual with S2), by structural induction on `e` using I1–I7 and Q♯1–Q♯5, about the Lean model of `⟦·⟧` and `⟦·⟧♯` (`formal/PolicyAlgebra/Soundness.lean`). Hypotheses: `ρ ∈ γ(E)` (A4), draws within their bound, 64-bit literals. Conclusion 2 is stated as: the error's kind has a check that is not Impossible. Test AN-S checks both conclusions on random expressions, assumptions and valuations, against the real evaluator; the conformance tests check that the OCaml analysis computes the model's checks ([formal/conformance.md](formal/conformance.md)).
 
 ## 5. Refinement
 
@@ -139,7 +139,9 @@ An abstract environment `E` maps features to facts `(R, m)`, or is `Unreachable`
 
 **Theorem S2.** `{ρ ∈ γ(E) | ⟦b⟧ρ = Ok t} ⊆ γ(assume(E, b, t))`.
 
-*Evidence:* Sketch, by induction on `b`. The comparison case uses that `x ⋈ y` with `y ∈ [c, d]` implies `x` is in the half-line given by `bound_for`. The test AN17 pins every comparison and negation at its boundary, and AN-P checks random connectives against concrete runs.
+*Evidence:* **Proof (Lean)** `assumeSound`, by induction on `b`. The comparison case uses that `x ⋈ y` with `y ∈ [c, d]` implies `x` is in the half-line given by `bound_for` (`boundFor_sound`). The test AN17 pins every comparison and negation at its boundary, and AN-P checks random connectives against concrete runs.
+
+**A precondition of `update`.** `update` turns a fact with an empty range into `Unreachable`. That is sound only if the fact does not allow a missing value, since a missing value is still possible when the range is empty. Every caller meets this: refinement narrows a feature only after an evaluation has read it, so it is present (`present` sets `missing = false`). The Lean lemma `inEnv_update` states the precondition.
 
 **Policies.** The walk threads an environment and a *path*, the conditions known to hold on reaching a stage:
 - `filter p`: later stages see `assume(E, p, true)`, and the path gains `p`;
@@ -164,7 +166,7 @@ Packing's own subtraction `remaining − c` cannot fail: `0 ≤ c ≤ remaining`
 
 **Theorem V1 (proven safe).** If the verdict is Proven safe, then for every admissible valuation, and for policies every admissible candidate set, evaluation does not fail with a §1 kind.
 
-*Evidence:* Proof from S1–S3, since no check is Possible or Certain at any reachable node. **Assumptions:** A3, A4, and for sums, the candidate bound.
+*Evidence:* Proof from S1–S3, since no check is Possible or Certain at any reachable node. **Assumptions:** A3, A4, and for sums, the candidate bound. For expressions, **Proof (Lean)** `v1_safe`, `v1_safeB`, `v1_safeQ`: if every check of `⟦e⟧♯(top_env contracts)` is Impossible, then every valuation the contracts admit evaluates without error. For policies, still Proof by hand from S3, which is a sketch.
 
 **Theorem V2 (proven unsafe).** If the verdict is Proven unsafe with witness `ρ`, then `ρ ∈ Adm(A)`, and evaluating the site under `ρ` after the path's conditions fails.
 
@@ -190,7 +192,7 @@ The report's `width` is the maximum `width(·)` over every value of every reacha
 
 **Theorem W1.** For every admissible evaluation, every value the evaluator computes, including the exact intermediate of an operation that then fails its overflow check, fits in `width` bits of two's complement.
 
-*Evidence:* Sketch, from I7 and S1–S3. Test AN-B checks it against the independent decimal oracle on random integer expressions. AN16 checks the rational cross-products.
+*Evidence:* For expressions, **Proof (Lean)** `widthI`, `widthB`, `widthQ`. The trace `traceI/B/Q` lists every value the evaluation computes: literals, feature values, each operation's exact result before its overflow check, `mul_div`'s product and quotient, roundings, the unreduced numerator and denominator of each rational operation, the reduced results, and the cross-products of rational comparisons. Each of them fits in the reported width. For policies (rank keys, implicit sums), Sketch from I7 and S3. Test AN-B checks it against the independent decimal oracle on random integer expressions. AN16 checks the rational cross-products.
 
 **What this enables.** A lowering may use a `width`-bit datapath with no change of semantics, keeping the overflow checks listed by `required_checks`, which compare against the 64-bit range. Measured:
 - the PID example, under the assumptions of AN18, needs **27 bits**;
@@ -247,7 +249,9 @@ The objects and statements, in the order a proof assistant would need them. In t
 7. Verdicts: V1 (from S1–S3), V2 (by computation on the witness).
 8. Widths: W1. Invariants: M1.
 
-**Trusted, not covered by such proofs:** the OCaml code (`Wide`, `Interval`, `Analysis`, `Expr`), which is tested against the model (AN-S, AN-W, AN-B, AN-P, and the decimal oracle) but not derived from it.
+**Status (ADR [0024](adr/0024-formal-verification.md)).** Items 1–5, S2 from item 6, V1 for expressions, and W1 for expressions are machine-checked in Lean (`formal/`; [formal/ledger.md](formal/ledger.md)). S3, V2 and M1 are not formalized yet (milestone M4).
+
+**Trusted, not covered by such proofs:** the OCaml code (`Wide`, `Interval`, `Analysis`, `Expr`). It is tested against the model: by the cross-language conformance tests ([formal/conformance.md](formal/conformance.md)), and by AN-S, AN-W, AN-B, AN-P and the decimal oracle. It is not derived from the model.
 
 ## 11. Evidence summary
 
