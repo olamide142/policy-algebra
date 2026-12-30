@@ -60,6 +60,23 @@ let aggregate_errors : type s c.
       unit_errors ~node (Expr.measure e) (Expr.measure d)
       @ expr_errors ~node e @ expr_errors ~node d
 
+(* The unit of a policy's numeric output (ADR 0018): a computed value has
+   its expression's unit (a bare literal is dimensionless); an aggregate has
+   its aggregate's; a composition has its last stage's; a conditional has
+   its branches' unit when they agree. [None]: not a numeric decision, or
+   unknown. *)
+let rec output_measure : type s a b.
+    (s, a, b) Policy.t -> Value.Measure.t option = function
+  | Policy.Compute e ->
+      Some (Option.value ~default:Value.Measure.Unitless (Expr.measure e))
+  | Aggregate (_, agg) -> aggregate_measure agg
+  | Then (_, q) -> output_measure q
+  | If (_, p, q) -> (
+      match (output_measure p, output_measure q) with
+      | Some a, Some b when Value.Measure.equal a b -> Some a
+      | _ -> None)
+  | _ -> None
+
 let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
   | Policy.Id -> []
   | Then (p, q) -> node_errors p @ node_errors q
@@ -128,7 +145,14 @@ let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
             @ unit_errors ~node (Expr.measure r.demand) (Expr.measure r.limit)
             @ expr_errors ~node r.demand @ expr_errors ~node r.limit)
           rs
-  | If (c, p, q) -> expr_errors ~node:"if" c @ node_errors p @ node_errors q
+  | If (c, p, q) ->
+      (* Both branches of a numeric decision must output the same unit. *)
+      expr_errors ~node:"if" c
+      @ (match (output_measure p, output_measure q) with
+        | Some a, Some b ->
+            unit_errors ~node:"if branches (output unit)" (Some a) (Some b)
+        | _ -> [])
+      @ node_errors p @ node_errors q
   | Both (p, q) -> node_errors p @ node_errors q
   | Guard e -> expr_errors ~node:"guard" e
   | Compute e -> expr_errors ~node:"compute" e
@@ -167,3 +191,18 @@ let policy_of c = c
 let expr = expr_errors
 let units = unit_errors
 let feature_conflicts = conflicts
+
+(* Distinct schemas (by identity) sharing a name, each name reported once. *)
+let schema_conflicts (schemas : Cell.schema list) =
+  let distinct =
+    List.fold_left
+      (fun acc s ->
+        if List.exists (Cell.equal_schema s) acc then acc else acc @ [ s ])
+      [] schemas
+  in
+  let names = List.map (fun (s : Cell.schema) -> s.name) distinct in
+  List.sort_uniq String.compare
+    (List.filter
+       (fun n -> List.length (List.filter (String.equal n) names) > 1)
+       names)
+  |> List.map (fun schema -> Error.Schema_conflict { schema })

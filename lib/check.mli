@@ -35,3 +35,13 @@ val units :
 
 val feature_conflicts : Feature.Id.t list -> Error.t list
 (** One [Feature_conflict] per name used with different metadata. *)
+
+val schema_conflicts : Cell.schema list -> Error.t list
+(** {!Error.Schema_conflict} for each name shared by distinct schemas. *)
+
+val output_measure : ('s, 'a, 'b) Policy.t -> Value.Measure.t option
+(** The unit of a numeric decision's output (ADR 0018): [compute e] has [e]'s
+    unit (a bare literal is dimensionless), an aggregate its aggregate's unit,
+    [p >>> q] has [q]'s, and [if_ c p q] the branches' common unit ({!policy}
+    rejects branches with different output units). [None] when the output is not
+    a number or its unit is unknown. *)

@@ -39,13 +39,15 @@ let level = M.Named "level"
 and tick = M.Named "tick"
 and power = M.Named "power"
 
+let schema = Memory.schema "pid"
+
 let integral_cell =
-  Memory.register ~name:"integral" ~measure:(M.mul level tick)
+  Memory.register ~schema ~name:"integral" ~measure:(M.mul level tick)
     ~get:(fun m -> m.integral)
     ~set:(fun m v -> { m with integral = v })
 
 let prev_cell =
-  Memory.register ~name:"prev_error" ~measure:level
+  Memory.register ~schema ~name:"prev_error" ~measure:level
     ~get:(fun m -> m.prev)
     ~set:(fun m v -> { m with prev = v })
 

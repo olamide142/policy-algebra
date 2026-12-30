@@ -9,7 +9,10 @@ let ns = "test"
 let resource = Value.Measure.Named "resource"
 
 let int_feature ?(measure = Value.Measure.Unitless) name get =
-  Feature.candidate ~namespace:ns ~name ~ty:Value.Int ~measure
+  (* Test getters are pure functions of the item, and say so (ADR 0017):
+     otherwise rewrites that reorder reads, such as filter fusion, are
+     blocked. *)
+  Feature.candidate ~purity:Pure ~namespace:ns ~name ~ty:Value.Int ~measure
     (fun (_ : snap) (it : item) -> get it)
 
 let fa = int_feature "a" (fun it -> Some it.a)
@@ -27,8 +30,8 @@ let fmaybe_b =
       if String.starts_with ~prefix:"nob" it.id then None else Some it.b)
 
 let fcap =
-  Feature.snapshot ~namespace:ns ~name:"cap" ~ty:Value.Int ~measure:resource
-    (fun s -> s.cap)
+  Feature.snapshot ~purity:Pure ~namespace:ns ~name:"cap" ~ty:Value.Int
+    ~measure:resource (fun s -> s.cap)
 
 let a = Expr.field fa
 let b = Expr.field fb

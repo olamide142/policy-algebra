@@ -35,6 +35,9 @@ let () =
       ("composition laws", Stateful_laws.properties);
       ("contracts", Contract_tests.unit_tests);
       ("multi-resource packing", Packing_tests.unit_tests);
+      ("hardening", Hardening_tests.unit_tests);
+      ("hardening properties", Hardening_tests.properties);
+      ("pipeline sketch (experimental)", Pipeline_sketch.properties);
       ("multi-resource laws", Packing_tests.properties);
       ("contract properties", Contract_tests.properties);
       ("stateful properties", Stateful_tests.properties);

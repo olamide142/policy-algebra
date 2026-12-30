@@ -32,17 +32,17 @@ No subtraction can overflow. `Packing.verify` replays the stored decisions to re
 
 ## 3. Laws
 
-| # | Law | Test |
+| # | Law | Evidence (ADR 0020) |
 |---|---|---|
-| MR1 | Feasibility: per resource, the selected costs sum to `used ≤ budget`, and `used + remaining = budget` | property |
-| MR2 | `pack [r]` selects exactly what `greedy_pack ~cost ~budget` selects, with equal `used` and `remaining` | property |
-| MR3 | Permuting the resources does not change the selection | property |
-| MR4 | Agrees with an independent reference implementation, including blocking resources | property |
-| MR5 | **Online.** For a ranking `x₁ … x_n` and any prefix `x₁ … x_m`, `pack` on the prefix selects `selected ∩ {x₁ … x_m}` | property |
-| MR6 | A slack resource, with budget at least the total cost of all candidates, changes nothing | property |
-| MR7 | Aggregates over a packing (`Of_packing`): `count` is the number selected; `sum` of a resource's cost is its `used`. Members are visited in ranking order | property, unit |
+| MR1 | Feasibility: per resource, the selected costs sum to `used ≤ budget`, and `used + remaining = budget` | Proof (§2 invariant); Test |
+| MR2 | `pack [r]` selects exactly what `greedy_pack ~cost ~budget` selects, with equal `used` and `remaining` | Proof; Test |
+| MR3 | Permuting the resources does not change the selection | Proof; Test |
+| MR4 | Agrees with an independent reference implementation, including blocking resources | Test (reference implementation) |
+| MR5 | **Online.** For a ranking `x₁ … x_n` and any prefix `x₁ … x_m`, `pack` on the prefix selects `selected ∩ {x₁ … x_m}` | Proof; Test |
+| MR6 | A slack resource, with budget at least the total cost of all candidates, changes nothing | Proof; Test |
+| MR7 | Aggregates over a packing (`Of_packing`): `count` is the number selected; `sum` of a resource's cost is its `used`. Members are visited in ranking order | Sketch; Test |
 
-**Proofs.**
+**Proofs** (hand-written, not machine-checked).
 - **MR2.** With `k = 1`, the acceptance test `c ≤ ρ` and the update `ρ − c` are those of `greedy_pack`.
 - **MR3.** The test "`c_j ≤ ρ_j` for every `j`" and the componentwise update do not depend on the order of `j`.
 - **MR5.** Whether `x_i` is selected depends only on `x₁ … x_i`.

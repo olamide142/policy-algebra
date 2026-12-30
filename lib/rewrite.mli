@@ -2,7 +2,15 @@
 
     This is not an optimizing compiler. Each function implements one law of
     [docs/algebra-laws.md] and states its side condition, meaning what it
-    preserves:
+    preserves.
+
+    {b Soundness for arbitrary getters} (ADR 0017). Every rewrite except
+    {!fuse_filters} preserves the exact sequence of feature reads (same
+    features, same candidates, same order), so it is sound whatever the getters
+    do. {!fuse_filters} reorders reads and is applied only to features declared
+    pure.
+
+    What each rewrite preserves:
 
     - {b decision}: equal results on every input where both succeed.
     - {b success}: one succeeds iff the other does.
@@ -35,7 +43,11 @@ val fuse_filters : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
     a right-associated chain. Preserves decision and success, but {b not} error:
     the fused filter evaluates [p] and [q] candidate by candidate, while the
     original evaluates [p] on every candidate first, so the two can report
-    different first errors (law F3; counterexample C4). *)
+    different first errors (law F3; counterexample C4).
+
+    Because it reorders feature reads, it applies only when every feature in [p]
+    and [q] is classified {!Feature.Pure}; unknown effects block it (ADR 0017,
+    counterexample C15). *)
 
 val rank_take1_to_best : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
 (** [rank keys >>> take 1] becomes [best keys], on a right-associated chain.

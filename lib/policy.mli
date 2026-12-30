@@ -199,8 +199,13 @@ val require :
     [agg op k] holds, and otherwise rejects it with no violations. E.g.
     [require Of_selection Count Ge (Expr.int 3L)]: "at least 3 selected". *)
 
+val map_features : ('s, 'u) Expr.feature_map -> ('s, 'a, 'b) t -> ('u, 'a, 'b) t
+(** [p] with every feature replaced through the map ({!Expr.map_features}).
+    {!Stateful.of_pure} uses it with {!Env.lift}, which keeps each feature's
+    classification. *)
+
 val map_snapshot : ('u -> 's) -> ('s, 'a, 'b) t -> ('u, 'a, 'b) t
 (** [map_snapshot f p] is [p] with every expression reading its snapshot through
-    [f] ({!Expr.map_snapshot}). Evaluating it on [u] is evaluating [p] on [f u].
-    Used to embed a pure policy in a stateful environment ({!Stateful.of_pure}).
-*)
+    [f] ({!Expr.map_snapshot}); its features are classified {!Feature.unknown}.
+    Evaluating it on [u] is evaluating [p] on [f u]. Used to embed a pure policy
+    in a stateful environment ({!Stateful.of_pure}). *)

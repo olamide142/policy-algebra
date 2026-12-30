@@ -12,15 +12,15 @@ let atom c = Atom c
 let par a b = Par (a, b)
 let seq a b = Seq (a, b)
 
-let rec reads : type s m c b. (s, m, c, b) t -> string list = function
+let rec reads : type s m c b. (s, m, c, b) t -> Cell.footprint = function
   | Atom c -> Stateful.reads (Stateful.policy_of c)
-  | Par (a, b) -> List.sort_uniq String.compare (reads a @ reads b)
-  | Seq (a, b) -> List.sort_uniq String.compare (reads a @ reads b)
+  | Par (a, b) -> Cell.union (reads a) (reads b)
+  | Seq (a, b) -> Cell.union (reads a) (reads b)
 
-let rec writes : type s m c b. (s, m, c, b) t -> string list = function
-  | Atom c -> Stateful.writes (Stateful.policy_of c)
-  | Par (a, b) -> List.sort_uniq String.compare (writes a @ writes b)
-  | Seq (a, b) -> List.sort_uniq String.compare (writes a @ writes b)
+let rec writes : type s m c b. (s, m, c, b) t -> Cell.footprint = function
+  | Atom c -> Stateful.write_footprint (Stateful.policy_of c)
+  | Par (a, b) -> Cell.union (writes a) (writes b)
+  | Seq (a, b) -> Cell.union (writes a) (writes b)
 
 (* Each atom contributes its streams once (sorted, unique), so a repetition
    in this list means two components share a stream. *)
@@ -28,6 +28,17 @@ let rec streams : type s m c b. (s, m, c, b) t -> string list = function
   | Atom c -> Stateful.streams (Stateful.policy_of c)
   | Par (a, b) -> streams a @ streams b
   | Seq (a, b) -> streams a @ streams b
+
+let rec schemas : type s m c b. (s, m, c, b) t -> Cell.schema list = function
+  | Atom c -> Stateful.schemas (Stateful.policy_of c)
+  | Par (a, b) -> schemas a @ schemas b
+  | Seq (a, b) -> schemas a @ schemas b
+
+let non_interfering a b =
+  let wa = writes a in
+  Cell.disjoint wa (reads b) && Cell.disjoint wa (writes b)
+
+type ('s, 'm, 'c, 'b) checked = ('s, 'm, 'c, 'b) t
 
 let check t =
   let rec shared seen acc = function
@@ -37,13 +48,23 @@ let check t =
           shared seen (s :: acc) rest
         else shared (s :: seen) acc rest
   in
-  match shared [] [] (streams t) with
+  let stream_errors =
+    List.map
+      (fun stream -> Error.Shared_stream { stream })
+      (shared [] [] (streams t))
+  in
+  match stream_errors @ Check.schema_conflicts (schemas t) with
   | [] -> Ok t
-  | ss -> Error (List.map (fun stream -> Error.Shared_stream { stream }) ss)
+  | errs -> Error errs
 
-let non_interfering a b =
-  let wa = writes a in
-  List.for_all (fun c -> not (List.mem c wa)) (reads b @ writes b)
+let composition_of t = t
+
+let rec seq_to_par : type s m c b. (s, m, c, b) t -> (s, m, c, b) t = function
+  | Atom c -> Atom c
+  | Par (a, b) -> Par (seq_to_par a, seq_to_par b)
+  | Seq (a, b) ->
+      let a = seq_to_par a and b = seq_to_par b in
+      if non_interfering a b then Par (a, b) else Seq (a, b)
 
 let ( let* ) = Result.bind
 

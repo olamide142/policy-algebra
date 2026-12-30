@@ -51,6 +51,13 @@ let rec features = function
   | All ts -> List.concat_map features ts
   | Seq (a, b) -> features a @ features b
 
+let rec dependencies = function
+  | Set (_, e) -> Expr.dependencies e
+  | Set_each (_, e) -> Expr.dependencies e
+  | When (c, t) -> Expr.dependencies c @ dependencies t
+  | All ts -> List.concat_map dependencies ts
+  | Seq (a, b) -> dependencies a @ dependencies b
+
 let rec streams = function
   | Set (_, e) -> Expr.streams e
   | Set_each (_, e) -> Expr.streams e
@@ -58,17 +65,17 @@ let rec streams = function
   | All ts -> List.concat_map streams ts
   | Seq (a, b) -> streams a @ streams b
 
-let reads t =
-  List.sort_uniq String.compare (List.filter_map Env.memory_cell (features t))
+let reads t = Env.footprint (dependencies t)
 
 let rec write_list = function
-  | Set (r, _) -> [ Memory.register_name r ]
-  | Set_each (t, _) -> [ Memory.table_name t ]
+  | Set (r, _) -> [ Memory.register_location r ]
+  | Set_each (t, _) -> [ Memory.table_location t ]
   | When (_, t) -> write_list t
   | All ts -> List.concat_map write_list ts
   | Seq (a, b) -> write_list a @ write_list b
 
-let writes t = List.sort_uniq String.compare (write_list t)
+let writes t = List.sort_uniq Cell.compare_location (write_list t)
+let schemas t = List.map (fun (l : Cell.location) -> l.schema) (writes t)
 
 let rec errors = function
   | Set (r, e) ->
@@ -83,25 +90,33 @@ let rec errors = function
   | All ts -> List.concat_map errors ts
   | Seq (a, b) -> errors a @ errors b
 
+(* Inside this module a checked transition is the transition; the interface
+   makes it abstract, so [delta] and [apply] only accept checked ones. *)
+type ('s, 'm, 'c) checked = ('s, 'm, 'c) t
+
+let check t =
+  match errors t @ Check.schema_conflicts (schemas t) with
+  | [] -> Ok t
+  | errs -> Error errs
+
+let transition_of t = t
+
 (* A delta is a list of pending writes in write order, with distinct cells.
    A write is the cell it targets and how to apply it. *)
-type 'm write = { cell : string; commit : 'm -> 'm }
+type 'm write = { cell : Cell.t; commit : 'm -> 'm }
 type 'm delta = 'm write list
 
 let empty = []
 let cells d = List.map (fun w -> w.cell) d
 let commit m d = List.fold_left (fun m w -> w.commit m) m d
+let mem c d = List.exists (fun v -> Cell.equal v.cell c) d
 
 let union d1 d2 =
-  match
-    List.find_opt (fun w -> List.exists (fun v -> v.cell = w.cell) d1) d2
-  with
+  match List.find_opt (fun w -> mem w.cell d1) d2 with
   | Some w -> Error (Error.Conflicting_write { cell = w.cell })
   | None -> Ok (d1 @ d2)
 
-let override d1 d2 =
-  List.filter (fun w -> not (List.exists (fun v -> v.cell = w.cell) d2)) d1 @ d2
-
+let override d1 d2 = List.filter (fun w -> not (mem w.cell d2)) d1 @ d2
 let ( let* ) = Result.bind
 
 let rec delta env t =
@@ -111,7 +126,7 @@ let rec delta env t =
       Ok
         [
           {
-            cell = Memory.register_name r;
+            cell = Memory.register_cell r;
             commit = (fun m -> Memory.set r m v);
           };
         ]
@@ -126,7 +141,7 @@ let rec delta env t =
             let* v = Expr.eval env ~id:x.id x.value e in
             Ok
               ({
-                 cell = Printf.sprintf "%s[%s]" (Memory.table_name tbl) x.id;
+                 cell = Memory.entry_cell tbl x.id;
                  commit = (fun m -> Memory.set_entry tbl m x.id v);
                }
               :: acc))

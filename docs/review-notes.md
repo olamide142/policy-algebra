@@ -18,3 +18,16 @@ An external review of the repository (documentation and code; the reviewer did n
 
 ## Direction
 The reviewer advises against starting the processor or Rust backend until the mathematics and semantics settle, because those will determine what a backend must support. This project follows that advice: hardware and alternative backends stay out of scope for now.
+
+## Semantic hardening review (2026-12-30)
+
+| Finding | Recommendation | Status |
+|---|---|---|
+| Composition and transitions could run without validation | Abstract checked type at every execution entry point | **Done** (ADR 0015): `Transition.checked`, `Compose.checked`; compile-fail tests |
+| Memory cells identified by strings (`t[x]` collides with entry `x` of `t`) | Structured, schema-owned identities and collision tests | **Done** (ADR 0016): `Cell`, `Memory.schema`, `Schema_conflict`; tests H1–H4 |
+| Read sets inferred from namespaces; arbitrary getters can read memory or have effects | Sound dependency and effect analysis; unknown dependencies block unsafe rewrites | **Done** (ADR 0017): feature classifications with conservative defaults, footprints, `Reserved_namespace`, fusion gated on purity, `Compose.seq_to_par` gated on footprints; tests H5–H9, C15, P7 |
+| Output units could be relabelled | Preserve units across decisions, outcomes and memory | **Done** (ADR 0018): `Check.output_measure`, `Output_unit_mismatch`, branch-unit check; test U2. `observe` rescaling remains an assumption (A5) |
+| "Random", "independent", "uniform" and "reproducible" conflated | Separate the notions | **Done** (ADR 0019, [randomness.md](randomness.md)); adversarial aliasing R4 |
+| Laws did not say what they rest on | Ledger of enforced vs external assumptions; evidence levels | **Done** (ADR 0020; [stateful-semantics.md](stateful-semantics.md) §0, §7) |
+| Stateful input/output pipelines | Investigate without replacing composition | **Investigated** (ADR 0021, [pipelines.md](pipelines.md)); prototype with laws PL1–PL3 in tests only |
+| Portable serialization, compiler optimization, hardware lowering | Not before the semantic guarantees | **Deferred**, by decision (ADR 0020) |

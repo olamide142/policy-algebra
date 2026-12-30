@@ -16,9 +16,10 @@ type memory = { last_served : (string * int64) list }
 
 let tick = Value.Measure.Named "tick"
 let empty = { last_served = [] }
+let schema = Memory.schema "round_robin"
 
 let last_served =
-  Memory.table ~name:"last_served" ~measure:tick
+  Memory.table ~schema ~name:"last_served" ~measure:tick
     ~find:(fun m id -> List.assoc_opt id m.last_served)
     ~set:(fun m id v ->
       { last_served = (id, v) :: List.remove_assoc id m.last_served })

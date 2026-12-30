@@ -144,3 +144,36 @@ let rec streams : type s a b. (s, a, b) Policy.t -> string list = function
   | If (c, p, q) -> Expr.streams c @ streams p @ streams q
   | Aggregate (_, agg) -> aggregate_streams agg
   | Require (_, agg, _, k) -> aggregate_streams agg @ Expr.streams k
+
+(* The same traversal as [feature_uses], keeping dependency classes. *)
+let aggregate_dependencies : type s c.
+    (s, c) Policy.aggregate -> (Feature.Id.t * Feature.dependency) list =
+  function
+  | Policy.Count -> []
+  | Sum e -> Expr.dependencies e
+  | Min_or (e, d) | Max_or (e, d) -> Expr.dependencies e @ Expr.dependencies d
+
+let rec dependencies : type s a b.
+    (s, a, b) Policy.t -> (Feature.Id.t * Feature.dependency) list = function
+  | Policy.Id -> []
+  | Then (p, q) -> dependencies p @ dependencies q
+  | Filter e -> Expr.dependencies e
+  | Rank keys ->
+      List.concat_map (fun (k : _ Policy.key) -> Expr.dependencies k.expr) keys
+  | Take _ -> []
+  | Best keys ->
+      List.concat_map (fun (k : _ Policy.key) -> Expr.dependencies k.expr) keys
+  | Greedy_pack { cost; budget } ->
+      Expr.dependencies cost @ Expr.dependencies budget
+  | Pack rs ->
+      List.concat_map
+        (fun (r : _ Policy.resource) ->
+          Expr.dependencies r.demand @ Expr.dependencies r.limit)
+        rs
+  | If (c, p, q) -> Expr.dependencies c @ dependencies p @ dependencies q
+  | Both (p, q) -> dependencies p @ dependencies q
+  | Fst | Snd | Accept | Reject _ -> []
+  | Guard e -> Expr.dependencies e
+  | Compute e -> Expr.dependencies e
+  | Aggregate (_, agg) -> aggregate_dependencies agg
+  | Require (_, agg, _, k) -> aggregate_dependencies agg @ Expr.dependencies k

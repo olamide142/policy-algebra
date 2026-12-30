@@ -16,8 +16,9 @@ let add (c : Contract.t) t =
            { feature = Contract.name c; reason = "registered twice" })
   | None -> Ok (c :: t)
 
-let internal (id : Feature.Id.t) =
-  Option.is_some (Env.memory_cell id) || Env.is_outcome_feature id
+(* Library features live in reserved namespaces; Stateful.check rejects any
+   other feature there (Reserved_namespace). *)
+let internal (id : Feature.Id.t) = List.mem id.namespace Env.reserved_namespaces
 
 let rec cycle_from t path name =
   (* A cycle through [name], following dependencies depth first. [path] is

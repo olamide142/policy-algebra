@@ -22,14 +22,15 @@ type memory = { tokens : int64; last : int64 }
 let tick = Value.Measure.Named "tick"
 let token = Value.Measure.Named "token"
 let initial ~capacity = { tokens = capacity; last = 0L }
+let schema = Memory.schema "token_bucket"
 
 let tokens_cell =
-  Memory.register ~name:"tokens" ~measure:token
+  Memory.register ~schema ~name:"tokens" ~measure:token
     ~get:(fun m -> m.tokens)
     ~set:(fun m v -> { m with tokens = v })
 
 let last_cell =
-  Memory.register ~name:"last" ~measure:tick
+  Memory.register ~schema ~name:"last" ~measure:tick
     ~get:(fun m -> m.last)
     ~set:(fun m v -> { m with last = v })
 

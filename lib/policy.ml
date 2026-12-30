@@ -107,46 +107,55 @@ let require m agg op k = Require (m, agg, op, k)
 (* Rebuild every node with its expressions reading from a larger context.
    Structure, keys, counts and reasons are unchanged. *)
 let map_key f (k : _ key) =
-  { direction = k.direction; expr = Expr.map_snapshot f k.expr }
+  { direction = k.direction; expr = Expr.map_features f k.expr }
 
-let map_aggregate : type s u c. (u -> s) -> (s, c) aggregate -> (u, c) aggregate
-    =
+let map_aggregate : type s u c.
+    (s, u) Expr.feature_map -> (s, c) aggregate -> (u, c) aggregate =
  fun f -> function
   | Count -> Count
-  | Sum e -> Sum (Expr.map_snapshot f e)
-  | Min_or (e, d) -> Min_or (Expr.map_snapshot f e, Expr.map_snapshot f d)
-  | Max_or (e, d) -> Max_or (Expr.map_snapshot f e, Expr.map_snapshot f d)
+  | Sum e -> Sum (Expr.map_features f e)
+  | Min_or (e, d) -> Min_or (Expr.map_features f e, Expr.map_features f d)
+  | Max_or (e, d) -> Max_or (Expr.map_features f e, Expr.map_features f d)
 
-let rec map_snapshot : type s u a b. (u -> s) -> (s, a, b) t -> (u, a, b) t =
+let rec map_features : type s u a b.
+    (s, u) Expr.feature_map -> (s, a, b) t -> (u, a, b) t =
  fun f -> function
   | Id -> Id
-  | Then (p, q) -> Then (map_snapshot f p, map_snapshot f q)
-  | Filter e -> Filter (Expr.map_snapshot f e)
+  | Then (p, q) -> Then (map_features f p, map_features f q)
+  | Filter e -> Filter (Expr.map_features f e)
   | Rank keys -> Rank (List.map (map_key f) keys)
   | Take k -> Take k
   | Best keys -> Best (List.map (map_key f) keys)
   | Greedy_pack { cost; budget } ->
       Greedy_pack
-        { cost = Expr.map_snapshot f cost; budget = Expr.map_snapshot f budget }
+        { cost = Expr.map_features f cost; budget = Expr.map_features f budget }
   | Pack rs ->
       Pack
         (List.map
            (fun r ->
              {
                resource = r.resource;
-               demand = Expr.map_snapshot f r.demand;
-               limit = Expr.map_snapshot f r.limit;
+               demand = Expr.map_features f r.demand;
+               limit = Expr.map_features f r.limit;
              })
            rs)
   | If (c, p, q) ->
-      If (Expr.map_snapshot f c, map_snapshot f p, map_snapshot f q)
-  | Both (p, q) -> Both (map_snapshot f p, map_snapshot f q)
+      If (Expr.map_features f c, map_features f p, map_features f q)
+  | Both (p, q) -> Both (map_features f p, map_features f q)
   | Fst -> Fst
   | Snd -> Snd
-  | Guard e -> Guard (Expr.map_snapshot f e)
+  | Guard e -> Guard (Expr.map_features f e)
   | Accept -> Accept
   | Reject r -> Reject r
-  | Compute e -> Compute (Expr.map_snapshot f e)
+  | Compute e -> Compute (Expr.map_features f e)
   | Aggregate (m, agg) -> Aggregate (m, map_aggregate f agg)
   | Require (m, agg, op, k) ->
-      Require (m, map_aggregate f agg, op, Expr.map_snapshot f k)
+      Require (m, map_aggregate f agg, op, Expr.map_features f k)
+
+let map_snapshot g p =
+  map_features
+    {
+      Expr.candidate = (fun k -> Feature.contramap g k);
+      snapshot = (fun k -> Feature.contramap_snapshot g k);
+    }
+    p

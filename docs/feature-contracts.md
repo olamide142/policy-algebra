@@ -22,6 +22,8 @@ Library-internal features live in reserved namespaces: `memory`, declared by `Me
 | `range` | inclusive bounds on an integer value | none | audit |
 | `description` | prose | none | printing |
 
+**Contract determinism and feature purity.** A contract's `determinism` is checked by the registry, which is optional. A feature's own classification (`~purity:Pure`, ADR 0017) travels with the feature value and is what rewrites consult. A feature declared `Pure` whose contract says `Volatile` is a contradiction in the adapter. Neither check proves the getter's behaviour; `Audit` can detect violations.
+
 Volatile features may not be used by a policy. The rule is that **nondeterminism enters through the snapshot**. A clock read, a live counter, or a remote call is captured once into the snapshot. The policy then reads the captured value, which is a deterministic feature. This keeps the semantics of every policy a function of its inputs, and that is what the laws ([algebra-laws.md](algebra-laws.md), [stateful-semantics.md](stateful-semantics.md)) and replay (ST1) need. Randomness is the same: it comes from an explicit seed in the snapshot (ADR 0011).
 
 ## 3. Static checks

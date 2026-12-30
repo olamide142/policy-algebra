@@ -25,7 +25,14 @@ type t =
       reason : string;
     }
   | Shared_stream of { stream : string }
-  | Conflicting_write of { cell : string }
+  | Schema_conflict of { schema : string }
+  | Reserved_namespace of { feature : string }
+  | Output_unit_mismatch of {
+      feature : string;
+      declared : Value.Measure.t;
+      decided : Value.Measure.t option;
+    }
+  | Conflicting_write of { cell : Cell.t }
   | Outcome_read_in_decision of { feature : string }
 
 (* Structural equality is safe here: errors hold only strings, integers and
@@ -93,8 +100,26 @@ let to_string = function
         "random stream %S is used by two composed components (their draws \
          would be correlated)"
         stream
+  | Schema_conflict { schema } ->
+      Printf.sprintf
+        "two distinct memory schemas are both named %S in one policy" schema
+  | Reserved_namespace { feature } ->
+      Printf.sprintf
+        "feature %s uses a reserved namespace but was not built by the library"
+        feature
+  | Output_unit_mismatch { feature; declared; decided = Some d } ->
+      Printf.sprintf "%s declares unit %s, but the decision outputs %s" feature
+        (Value.Measure.to_string declared)
+        (Value.Measure.to_string d)
+  | Output_unit_mismatch { feature; declared; decided = None } ->
+      Printf.sprintf
+        "%s declares unit %s, but the decision's output unit is unknown (it is \
+         not a numeric decision)"
+        feature
+        (Value.Measure.to_string declared)
   | Conflicting_write { cell } ->
-      Printf.sprintf "memory cell %s written twice in one step" cell
+      Printf.sprintf "memory cell %s is written twice in one step"
+        (Cell.to_string cell)
   | Outcome_read_in_decision { feature } ->
       Printf.sprintf
         "decision reads outcome feature %s, which exists only after deciding"

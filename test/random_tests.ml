@@ -62,7 +62,7 @@ let unit_tests =
         in
         (* 20.5 is the 0.1% critical value for 5 degrees of freedom. *)
         if chi2 > 20.5 then Alcotest.failf "chi-square %.1f" chi2);
-    t "RNG4 streams and candidates are independent" (fun () ->
+    t "RNG4 streams and candidates give different draws" (fun () ->
         let differ f =
           List.length (List.filter f (List.init 1000 Int64.of_int))
         in

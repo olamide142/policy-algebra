@@ -23,7 +23,8 @@ type memory = { attempts : int64; next_at : int64; delay : int64 }
 
 let tick = Value.Measure.Named "tick"
 let attempt = Value.Measure.Named "attempt"
-let cell name measure get set = Memory.register ~name ~measure ~get ~set
+let schema = Memory.schema "retry_backoff"
+let cell name measure get set = Memory.register ~schema ~name ~measure ~get ~set
 
 let attempts_cell =
   cell "attempts" attempt

@@ -23,19 +23,20 @@ type mem = { a : int64; b : int64; seen : (string * int64) list }
 
 let m0 = { a = 1L; b = 2L; seen = [] }
 let unit_t = Value.Measure.Named "t"
+let schema = Memory.schema "stateful_tests"
 
 let ra =
-  Memory.register ~name:"a" ~measure:unit_t
+  Memory.register ~schema ~name:"a" ~measure:unit_t
     ~get:(fun m -> m.a)
     ~set:(fun m v -> { m with a = v })
 
 let rb =
-  Memory.register ~name:"b" ~measure:unit_t
+  Memory.register ~schema ~name:"b" ~measure:unit_t
     ~get:(fun m -> m.b)
     ~set:(fun m v -> { m with b = v })
 
 let seen_t =
-  Memory.table ~name:"seen" ~measure:unit_t
+  Memory.table ~schema ~name:"seen" ~measure:unit_t
     ~find:(fun m id -> List.assoc_opt id m.seen)
     ~set:(fun m id v ->
       { m with seen = (id, v) :: List.remove_assoc id m.seen })
@@ -82,7 +83,9 @@ let swap_is_simultaneous () =
 let conflicting_write () =
   let t = Transition.(all [ set ra (Expr.int 3L); set ra (Expr.int 4L) ]) in
   match mem_of (with_transition t) ~memory:m0 with
-  | Error (Error.Conflicting_write { cell = "a" }) -> ()
+  | Error (Error.Conflicting_write { cell })
+    when Cell.equal cell (Memory.register_cell ra) ->
+      ()
   | Error e -> Alcotest.fail (Error.to_string e)
   | Ok _ -> Alcotest.fail "expected a conflicting write"
 
@@ -151,7 +154,7 @@ let missing_entry_without_default () =
   in
   match Stateful.step (ok_check p) ~memory:m0 { now = 0L } (items [ "x" ]) with
   | Error (Error.Missing_feature { feature; _ }) ->
-      Alcotest.(check string) "feature" "memory.seen" feature
+      Alcotest.(check string) "feature" "memory.stateful_tests.seen" feature
   | Error e -> Alcotest.fail (Error.to_string e)
   | Ok _ -> Alcotest.fail "expected Missing_feature"
 

@@ -57,13 +57,22 @@ let rec drop_true_filters : type s a b. (s, a, b) Policy.t -> (s, a, b) Policy.t
   | Then (p, q) -> then_ (drop_true_filters p) (drop_true_filters q)
   | p -> descend { f = drop_true_filters } p
 
+(* Fusion interleaves the two predicates' feature reads (p(x1), q(x1),
+   p(x2), ... instead of p(x1), p(x2), ..., q(x1), ...). That is only sound
+   when every feature read is pure (ADR 0017): a getter with unknown effects
+   could observe the new order. So unknown dependencies block fusion. *)
+let pure e =
+  List.for_all
+    (fun (_, (d : Feature.dependency)) -> d.purity = Feature.Pure)
+    (Expr.dependencies e)
+
 (* After fusing two filters, recurse on the result, so runs of three or more
    adjacent filters collapse into one. *)
 let rec fuse_filters : type s a b. (s, a, b) Policy.t -> (s, a, b) Policy.t =
   function
-  | Then (Filter p, Then (Filter q, rest)) ->
+  | Then (Filter p, Then (Filter q, rest)) when pure p && pure q ->
       fuse_filters (then_ (filter (Expr.and_ p q)) rest)
-  | Then (Filter p, Filter q) -> filter (Expr.and_ p q)
+  | Then (Filter p, Filter q) when pure p && pure q -> filter (Expr.and_ p q)
   | Then (p, q) -> then_ (fuse_filters p) (fuse_filters q)
   | p -> descend { f = fuse_filters } p
 

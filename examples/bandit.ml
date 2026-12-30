@@ -28,9 +28,10 @@ module M = Value.Measure
 
 let pull = M.Named "pull"
 let reward_unit = M.Named "reward"
+let schema = Memory.schema "bandit"
 
 let table name measure get set =
-  Memory.table ~name ~measure
+  Memory.table ~schema ~name ~measure
     ~find:(fun m k -> List.assoc_opt k (get m))
     ~set:(fun m k v -> set m ((k, v) :: List.remove_assoc k (get m)))
 

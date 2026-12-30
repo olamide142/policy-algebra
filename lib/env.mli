@@ -8,7 +8,9 @@
     Everything a policy reads from the environment is a declared feature, so
     stateful decisions are ordinary {!Policy.t} values. Features are built here
     in three namespaces: the domain's own (lifted), ["memory"] and ["outcome"].
-*)
+    Each is classified exactly (ADR 0017): lifted features read only the domain
+    snapshot; memory features read one location; outcome features read one
+    outcome field. *)
 
 type ('s, 'm, 'c) t = private {
   snapshot : 's;
@@ -28,7 +30,7 @@ val with_memory : ('s, 'm, 'c) t -> 'm -> ('s, 'm, 'c) t
 
 (** {1 Domain features} *)
 
-val lift : ('s, 'c, 'a) Feature.t -> (('s, 'm, 'c) t, 'c, 'a) Feature.t
+val lift : ('s, 'd, 'a) Feature.t -> (('s, 'm, 'c) t, 'd, 'a) Feature.t
 (** The same feature (same identity), read from the environment's snapshot. *)
 
 val lift_snapshot :
@@ -65,8 +67,23 @@ val output :
 val was_selected : id:('c -> string) -> (('s, 'm, 'c) t, 'c, bool) Feature.t
 (** Whether this candidate was selected by the decision. *)
 
-val is_outcome_feature : Feature.Id.t -> bool
+(** {1 Dependency analysis}
 
-val memory_cell : Feature.Id.t -> string option
-(** The memory cell (register or table name) a feature reads, if it is a memory
-    feature. Used for static read sets. *)
+    ADR 0017. *)
+
+val reserved_namespaces : string list
+(** ["memory"] and ["outcome"]: only features built by this module may use them
+    ({!Stateful.check} rejects others). *)
+
+val footprint : (Feature.Id.t * Feature.dependency) list -> Cell.footprint
+(** The memory locations the given feature reads may touch: [Unbounded] as soon
+    as one feature may read [Anything] (an arbitrary getter over the
+    environment); otherwise the memory locations read. Sound for every getter
+    whose classification is true, which holds by construction for the default
+    classification and for every feature built here. *)
+
+val outcome_read : Feature.dependency -> Feature.outcome_field option
+(** The outcome field a feature reads, if it is an outcome feature. *)
+
+val is_library_feature : Feature.dependency -> bool
+(** A memory or outcome feature built by this module. *)

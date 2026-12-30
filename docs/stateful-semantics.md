@@ -2,50 +2,80 @@
 
 This document gives the meaning of stateful policies, their memory updates and their composition, and states the laws that hold between them. The pure algebra ([semantics.md](semantics.md), [algebra-laws.md](algebra-laws.md)) is a subset and is unchanged: a stateful policy's *decision* is an ordinary pure policy over an environment, so every pure law applies to it as before.
 
-Implementation: `lib/transition.ml` (deltas), `lib/stateful.ml` (one policy), `lib/compose.ml` (composition). Tests: `test/stateful_laws.ml` (T1–T8, P1–P6, C9–C11, R1–R2), with the earlier stateful laws in `test/stateful_tests.ml`, `test/cache_tests.ml` and `test/random_tests.ml`. Decision record: [ADR 0012](adr/0012-stateful-composition.md).
+Implementation: `lib/cell.ml` (identities, footprints), `lib/memory.ml` (schemas), `lib/transition.ml` (deltas), `lib/stateful.ml` (one policy), `lib/compose.ml` (composition). Tests: `test/stateful_laws.ml` (T1–T8, P1–P7, C9–C11, R1–R2), `test/hardening_tests.ml` (H1–H9, C15, R3–R5), plus `test/stateful_tests.ml`, `test/cache_tests.ml` and `test/random_tests.ml`. Decision records: ADR [0012](adr/0012-stateful-composition.md) (composition), [0015](adr/0015-checked-execution.md) (checked execution), [0016](adr/0016-memory-identity.md) (identity), [0017](adr/0017-dependency-classification.md) (dependencies), [0018](adr/0018-units-across-steps.md) (units), [0019](adr/0019-stochastic-semantics.md) (randomness), [0020](adr/0020-evidence-and-assumptions.md) (evidence).
+
+## 0. Kinds of evidence
+
+Every claim below is labelled with the evidence for it ([ADR 0020](adr/0020-evidence-and-assumptions.md)):
+
+| Label | Meaning |
+|---|---|
+| **Proof** | A complete pen-and-paper argument from the definitions in this document and the named assumptions. Written by hand; **not machine-checked**. No part of this project has been formally verified with a proof assistant. |
+| **Sketch** | A proof sketch: the main argument, with routine cases (for example, error propagation through every constructor) left out. |
+| **Test** | An executable property test (QCheck, random inputs; run with several seeds before each commit) or a unit test. Evidence, not proof. |
+| **Assumption** | Not established here: an adapter contract or a modelling assumption, listed in §7. |
+
+All proofs are about the **mathematical model** in this document. That the OCaml code in `lib/` implements the model is supported by tests (the model's laws are tested against the code), not proved.
 
 ## 1. Memory, cells and deltas
 
-**Memory and cells.** Memory `m ∈ M` is the adapter's own type, observed only through declared *cells*: a register `r`, or an entry `T[k]` of a table `T`. Accessors must be **lawful lenses**, for cells `c ≠ c'`:
+**Schemas, locations and cells** ([ADR 0016](adr/0016-memory-identity.md)). Memory `m ∈ M` is the adapter's own type, observed only through declared cells.
+- Declarations live in a *schema*. Schemas are generative (`Memory.schema`), and a schema refuses a second declaration of a name, of either kind.
+- A *location* is `(schema, kind, name)` with `kind ∈ {register, table}`.
+- A *cell* is a register location `r`, or an entry `(T, k)` of a table location `T` with candidate key `k`.
+- Identity is structural equality on these tuples (`Cell.equal`). Printed forms such as `s.t[x]` are for display only: a register named `t[x]` and entry `x` of table `t` print alike and are different cells (H1).
+
+**Lens laws** (Assumption A1). For cells `c ≠ c'`:
 
 ```text
-get (set m c v) c  = v          (read what you wrote)
-get (set m c v) c' = get m c'   (writing one cell leaves the others alone)
-set (set m c v) c v' = set m c v'   (the last write wins)
+get (set m c v) c  = v              (read what you wrote)
+get (set m c v) c' = get m c'       (writing one cell leaves the others alone)
+set (set m c v) c v' = set m c v'   (the last write wins, as observed by gets)
 ```
 
-These are adapter contracts, like purity of feature getters. The library assumes them and cannot check them.
-
-**Deltas.** A delta `δ` is a finite partial map from cells to values, written as the list of its writes. Three operations:
-- `m ⊕ δ`: apply every write. By the lens laws the order of writes to *distinct* cells does not matter, so `⊕` is well defined.
-- `δ₁ ⊎ δ₂`: disjoint union, defined iff `dom δ₁ ∩ dom δ₂ = ∅`. Otherwise the result is the error `Conflicting_write(c)`, for the first cell `c` of `δ₂` that is also in `δ₁`.
-- `δ₁ ▷ δ₂`: override. It contains `δ₂`'s writes, plus `δ₁`'s writes to cells not in `dom δ₂`.
+**Deltas.** A delta `δ` is a finite partial map from cells to values, written as the list of its writes.
+- `m ⊕ δ`: apply every write. By A1, writes to *distinct* cells commute, so `⊕` is well defined.
+- `δ₁ ⊎ δ₂`: disjoint union, defined iff `dom δ₁ ∩ dom δ₂ = ∅`. Otherwise it is `Conflicting_write(c)` for the first cell `c` of `δ₂` in `dom δ₁`.
+- `δ₁ ▷ δ₂`: override. It contains `δ₂`'s writes, plus `δ₁`'s writes outside `dom δ₂`.
 
 **Facts.**
-- (D1) `∅` is a unit for `⊎` and `▷`.
-- (D2) `▷` is associative.
-- (D3) `⊎` is associative and commutative where defined. Which conflict is *reported* depends on the order.
-- (D4) If `dom δ₁ ∩ dom δ₂ = ∅`, then `δ₁ ⊎ δ₂ = δ₁ ▷ δ₂`.
-- (D5) `m ⊕ (δ₁ ▷ δ₂) = (m ⊕ δ₁) ⊕ δ₂`, by the lens laws.
+
+| # | Fact | Evidence |
+|---|---|---|
+| D1 | `∅` is a unit for `⊎` and `▷` | Proof (definitions) |
+| D2 | `▷` is associative | Proof (definitions) |
+| D3 | `⊎` is associative and commutative where defined; which conflict is reported depends on the order | Proof (definitions) |
+| D4 | `dom δ₁ ∩ dom δ₂ = ∅ ⇒ δ₁ ⊎ δ₂ = δ₁ ▷ δ₂` | Proof (definitions) |
+| D5 | `m ⊕ (δ₁ ▷ δ₂) = (m ⊕ δ₁) ⊕ δ₂`, as observed by gets of declared cells | Proof from A1 |
 
 ## 2. Transitions
 
-An environment is `e = (s, m, o)`: snapshot, memory and outcome. A transition `t` denotes `⟦t⟧(e) ∈ Err + Δ`. Expressions `E` are pure, and their errors are the expression errors of [semantics.md](semantics.md).
+An environment is `e = (s, m, o)`: snapshot, memory and outcome. A transition `t` denotes `⟦t⟧(e) ∈ Err + Δ`. Expressions `E` are those of [semantics.md](semantics.md).
 
 ```text
 ⟦set r E⟧(e)          = { r ↦ E(e) }
-⟦set_each T E⟧(e)     = { T[x] ↦ E(e, x) | x ∈ selected(o) }       (IDs distinct)
+⟦set_each T E⟧(e)     = { (T, x) ↦ E(e, x) | x ∈ selected(o) }    (IDs distinct)
 ⟦when C t⟧(e)         = if C(e) then ⟦t⟧(e) else ∅
-⟦all [t₁ … tₙ]⟧(e)    = ⟦t₁⟧(e) ⊎ … ⊎ ⟦tₙ⟧(e)                    (left to right)
+⟦all [t₁ … tₙ]⟧(e)    = ⟦t₁⟧(e) ⊎ … ⊎ ⟦tₙ⟧(e)                      (left to right)
 ⟦seq t₁ t₂⟧(e)        = δ₁ ▷ ⟦t₂⟧(e[m := m ⊕ δ₁])   where δ₁ = ⟦t₁⟧(e)
 unchanged             = all []  = ∅
 ```
 
-**Errors.** Right-hand sides and conditions are evaluated left to right, and the first error is the result. In `all`, every part is evaluated first and the unions are taken afterwards, so evaluation errors take precedence over conflicts. `apply e t = m ⊕ ⟦t⟧(e)`.
+**Errors and atomicity.**
+- Right-hand sides and conditions are evaluated left to right, and the first error is the result.
+- In `all`, every part is evaluated first and the unions are taken afterwards, so evaluation errors take precedence over conflicts.
+- An error yields no delta, so a failing transition writes nothing.
+- `apply e t = m ⊕ ⟦t⟧(e)`. It is defined only for checked transitions ([ADR 0015](adr/0015-checked-execution.md)).
 
-**Atomicity.** An error yields no delta, so a failing transition writes nothing.
+**Footprints** ([ADR 0017](adr/0017-dependency-classification.md)). Every feature carries a classification of what it reads: `Anything` (the default), `Domain` (the domain snapshot only), `Memory l` (one location) or `Outcome f` (one outcome field).
+- The read footprint `R(t)` is `Unbounded` if `t` reads any `Anything` feature, and otherwise `Within L`, where `L` is the set of locations of the `Memory l` features.
+- The write footprint `W(t)` is the set of locations of `t`'s `set` and `set_each` nodes; it is always known.
+- `disjoint(F, G)` is false whenever either side is `Unbounded`.
 
-**Static read and write sets.** `R(t)` and `W(t)` are the cell names that `t` may read or write; a table counts as one cell. They over-approximate the dynamic sets, so the side conditions below are sufficient, not necessary.
+| # | Lemma | Evidence |
+|---|---|---|
+| L1 | **Read soundness.** If every feature's classification is true (A2), `R(E) = Within L`, and `m`, `m'` agree on every cell of every location in `L`, then `E(s, m, o) = E(s, m', o)`, errors included. The same holds for transitions: `⟦t⟧(s, m, o) = ⟦t⟧(s, m', o)` when `m`, `m'` agree on `R(t)`. | Proof by induction on `E` (and `t`): a `Memory l` feature reads only cells of `l`; `Domain` and `Outcome` features read no memory; `Anything` makes `R` unbounded, excluded by hypothesis. Uses A2. |
+| L2 | **Write soundness.** `dom ⟦t⟧(e) ⊆ cells(W(t))`. | Proof by induction on `t`: only `set` and `set_each` produce writes, to their own location. |
 
 ## 3. Policies and steps
 
@@ -62,9 +92,9 @@ react_A(s, X, m) = ⟦E⟧(s, m, X as the selection)
 
 A step returns a decision and a delta. `m ⊕ δ` is a **proposal**: whether to commit it is the caller's decision.
 
-`R(A)` is the set of memory cells read by `D`, `T` and `E`. `W(A) = W(T) ∪ W(E)`. Outcome features may not appear in `D` (checked by `Stateful.check`).
+`R(A) = R(D) ∪ R(T) ∪ R(E)` and `W(A) = W(T) ∪ W(E)`. `Stateful.check` validates, among other things, that `D` reads no outcome feature, that only library features use the reserved namespaces, and that output units agree (§3.1).
 
-**Composition** (`Compose`):
+**Composition** (`Compose`; executed only after `Compose.check`):
 
 ```text
 step_{par A B}(s, X, m) = ((y_A, y_B), δ_A ⊎ δ_B)
@@ -75,86 +105,137 @@ step_{seq A B}(s, X, m) = ((y_A, y_B), δ_A ▷ δ_B)
 
 Components are evaluated in order, and the first error is the result. `react` combines components' event deltas in the same way.
 
+### 3.1 Units across steps ([ADR 0018](adr/0018-units-across-steps.md))
+- A numeric decision has an output unit (`Check.output_measure`): `compute e` has `e`'s unit, a bare literal is dimensionless, an aggregate has its aggregate's unit, `p >>> q` has `q`'s, and `if_ c p q` has its branches' common unit.
+- `Check.policy` rejects `if_` branches with different output units.
+- `Stateful.check` rejects any `Env.output ~measure` read whose declared unit is not the decision's output unit, including when the decision has none (`Output_unit_mismatch`).
+- Memory writes already had to match their cell's unit, and memory reads carry it, so a unit is preserved along decision → outcome → transition → memory → next decision.
+- **Not checked:** `obs` is adapter code. A summarizer that rescales the number (for example, `fun n -> Outcome.of_number (n * 1000)`) relabels it without the type system or the checks seeing it (Assumption A5).
+
 ## 4. Equivalence
 
 As in [algebra-laws.md](algebra-laws.md):
 - `≡` compares results exactly, errors included.
 - `≈s` compares success, and values where both succeed. It is an equivalence and a congruence.
 
-For stateful policies, the result of a step is the decision together with the proposed memory.
-
-**Randomized policies.** A draw is a function of the seed (part of the snapshot), the stream name and the candidate, so a randomized policy is a deterministic function of its inputs. `≡` therefore means equality *for every seed* (sample equivalence). A weaker relation is **distributional equivalence** `≈𝒟`: for every fixed rest of the snapshot, the outputs have the same distribution over seeds.
-- `≡` implies `≈𝒟`.
-- The converse fails (R2): `uniform[s1](6)` and `uniform[s2](6)` are equal in distribution but differ on some seed.
-
-All pure laws hold for randomized policies with `≡`, because `uniform` is a pure expression.
+For stateful policies, the result of a step is the decision together with the proposed memory. For randomized policies, `≡` means equality for every seed; the distributional notions are in [randomness.md](randomness.md).
 
 ## 5. Laws
 
+Unless noted, every law assumes A1 (lens laws) and A3 (deterministic getters). Laws whose condition uses footprints also assume A2 (true classifications). "Test" names the property in `test/stateful_laws.ml`.
+
 ### Transitions
 
-| # | Law | Relation | Condition |
-|---|---|---|---|
-| T1 | `all [t] = t`, `seq unchanged t = t = seq t unchanged` | ≡ | none |
-| T2 | `seq (seq a b) c = seq a (seq b c)` | ≡ | none |
-| T3 | `all [all [a; b]; c] = all [a; b; c] = all [a; all [b; c]]` | ≈s, equal values | none |
-| T4 | `all [a; b] = all [b; a]` | ≈s, equal values | none |
-| T5 | `seq a b = all [a; b]` | ≡ | `W(a) ∩ (R(b) ∪ W(b)) = ∅` |
-| T6 | `seq a b = seq b a` | ≈s | T5's condition both ways |
-| T7 | `when c (all ts) = all (map (when c) ts)` | ≡ | `ts` nonempty |
-| T8 | `when c (seq a b) = seq (when c a) (when c b)` | ≡ | `W(a) ∩ R(c) = ∅` |
+| # | Law | Relation | Condition | Evidence |
+|---|---|---|---|---|
+| T1 | `all [t] = t`, `seq unchanged t = t = seq t unchanged` | ≡ | none | Proof; Test T1 |
+| T2 | `seq (seq a b) c = seq a (seq b c)` | ≡ | none | Proof (D2, D5); Test T2 |
+| T3 | `all [all [a; b]; c] = all [a; b; c] = all [a; all [b; c]]` | ≈s, equal values | none | Proof (D3); Test T3 |
+| T4 | `all [a; b] = all [b; a]` | ≈s, equal values | none | Proof (D3); Test T4 |
+| T5 | `seq a b = all [a; b]` | ≡ | `disjoint(W(a), R(b) ∪ W(b))` | Proof (L1, L2, D4); Test T5 |
+| T6 | `seq a b = seq b a` | ≈s | T5's condition both ways | Proof (T5, T4); Test T6 |
+| T7 | `when c (all ts) = all (map (when c) ts)` | ≡ | `ts` nonempty | Proof; Test T7 |
+| T8 | `when c (seq a b) = seq (when c a) (when c b)` | ≡ | `disjoint(W(a), R(c))` | Proof (L1); Test T8 |
 
 **Proofs.**
-- **T1.** `⟦all [t]⟧ = ∅ ⊎ ⟦t⟧ = ⟦t⟧` (D1). `⟦seq unchanged t⟧(e) = ∅ ▷ ⟦t⟧(e[m := m ⊕ ∅]) = ⟦t⟧(e)`. Symmetrically for `seq t unchanged`.
+- **T1.** `⟦all [t]⟧ = ∅ ⊎ ⟦t⟧ = ⟦t⟧` (D1). `⟦seq unchanged t⟧(e) = ∅ ▷ ⟦t⟧(e[m := m ⊕ ∅]) = ⟦t⟧(e)`, and symmetrically for `seq t unchanged`.
 - **T2.** Let `δa = ⟦a⟧(e)`, `δb = ⟦b⟧(e[m ⊕ δa])` and `δc = ⟦c⟧(e[m ⊕ δa ⊕ δb])`.
-  - The left side computes `(δa ▷ δb) ▷ δc`, with `c` read at `m ⊕ (δa ▷ δb)`, which is `m ⊕ δa ⊕ δb` by D5.
-  - The right side computes `δa ▷ (δb ▷ δc)`, with `b` read at `m ⊕ δa` and `c` at `(m ⊕ δa) ⊕ δb`.
-  - These are equal by D2. Both sides evaluate `a`, then `b`, then `c`, so errors coincide.
-- **T3, T4.** The parts read the same environment, so their deltas are the same on both sides, and the result is the same union where it is defined (D3). Both sides fail exactly when some part fails or two parts write a common cell.
-  - Nesting reports an inner conflict before later parts are evaluated, and reordering changes which conflict is reported, so errors can differ. Hence `≈s`.
-- **T5.** `b` reads nothing `a` writes, so by the lens laws `⟦b⟧(e[m ⊕ δa]) = ⟦b⟧(e)`, errors included. `W(a) ∩ W(b) = ∅`, so the union is defined and equals the override (D4). Both sides evaluate `a` and then `b`.
-- **T6.** Apply T5 in both directions and use T4.
-- **T7.** On both sides `c` is evaluated against the same environment, first. If it fails, both fail with that error. If it is false, both give `∅`. If it is true, both give `⊎ ⟦tᵢ⟧`.
-- **T8.** On the right side, the second `when` evaluates `c` at `m ⊕ δa`. That equals its value at `m`, since `c` reads nothing `a` writes. So `c` decides both branches identically.
+  - The left side computes `(δa ▷ δb) ▷ δc`, reading `c` at `m ⊕ (δa ▷ δb)`, which equals `(m ⊕ δa) ⊕ δb` on every declared cell by D5.
+  - The right side computes `δa ▷ (δb ▷ δc)` with the same reads.
+  - The two are equal by D2. Both sides evaluate `a`, then `b`, then `c`, so errors coincide.
+- **T3, T4.** The parts read the same environment, so their deltas are equal on both sides, and the union is the same where defined (D3). Both sides fail exactly when a part fails or two parts share a cell. Which error is *reported* can differ, hence `≈s`.
+- **T5.**
+  - `disjoint(W(a), R(b))` holds, so `R(b)` is bounded. By L2, `m ⊕ δa` agrees with `m` on `R(b)`, so by L1 `⟦b⟧` is the same at both memories, errors included.
+  - `disjoint(W(a), W(b))` and L2 give `dom δa ∩ dom δb = ∅`, so `⊎ = ▷` (D4).
+  - Both sides evaluate `a` and then `b`.
+- **T6.** T5 in both directions and T4.
+- **T7.** On both sides `c` is evaluated first, against the same environment. If it fails, both fail with that error; if it is false, both give `∅`; if it is true, both give `⊎ ⟦tᵢ⟧`.
+- **T8.** The second `when` evaluates `c` at `m ⊕ δa`, which agrees with `m` on `R(c)` by L2 and the condition. By L1 the condition takes the same value, so both branches are decided alike.
 
-**Counterexamples.**
-- **C9.** `seq (a := b) (b := a)` copies, but `all [a := b; b := a]` swaps (T5's condition fails: `b` reads `a`).
-- **C10.** `seq (a := 1) (a := 2)` gives `a = 2`, but `all [a := 1; a := 2]` is `Conflicting_write a`.
-- **C11.** `when (a < 2) (seq (a := 5) (b := 9))` writes `b`, but `seq (when (a < 2) (a := 5)) (when (a < 2) (b := 9))` does not: T8's condition fails.
+**Counterexamples** (Test, `test/stateful_laws.ml`):
+- **C9.** `seq (a := b) (b := a)` copies, while `all [a := b; b := a]` swaps.
+- **C10.** `seq (a := 1) (a := 2)` gives `a = 2`; `all [a := 1; a := 2]` is `Conflicting_write a`.
+- **C11.** `when (a < 2) (seq (a := 5) (b := 9))` writes `b`; the distributed form does not.
 
 ### Policies
 
-| # | Law | Relation | Condition |
-|---|---|---|---|
-| P1 | `par A B = swap ∘ par B A` | ≈s | none |
-| P2 | `seq` is associative, up to re-pairing outputs; `par` likewise | ≡ (`seq`), ≈s (`par`) | none |
-| P3 | `seq A B = par A B` | ≡ | `W(A) ∩ (R(B) ∪ W(B)) = ∅` |
-| P4 | `of_pure p` reads and writes no memory; in `par` with `B`, its output is `⟦p⟧` and the memory is `B`'s alone | ≡ | none |
-| P5 | if `T = when accepted T'` and the decision rejects, the step proposes `m` unchanged | ≡ | none |
-| P6 | `step` then `react` = `react` then `step` (decision and memory) | ≈s | `W(E) ∩ (R(D) ∪ R(T) ∪ W(T)) = ∅` and `W(T) ∩ R(E) = ∅` |
+| # | Law | Relation | Condition | Evidence |
+|---|---|---|---|---|
+| P1 | `par A B = swap ∘ par B A` | ≈s | none | Sketch (T4 lifted); Test P1 |
+| P2 | `seq` associative up to re-pairing; `par` likewise | ≡ (`seq`), ≈s (`par`) | none | Sketch (T2, T3 lifted); Test P2 |
+| P3 | `seq A B = par A B` | ≡ | `Compose.non_interfering A B` (`disjoint(W(A), R(B) ∪ W(B))`) | Proof (L1 on `B`'s decision and transitions, L2, D4); Test P3 |
+| P4 | `of_pure p` has `R = W = ∅`; in `par` with `B`, its output is `⟦p⟧` and the memory is `B`'s | ≡ | none | Proof (every feature is read through `Env.lift`, classified `Domain`); Test P4, H8 |
+| P5 | if `T = when accepted T'` and the decision rejects, the step proposes `m` unchanged | ≡ | none | Proof; Test P5 |
+| P6 | `step` then `react` = `react` then `step` | ≈s | `disjoint(W(E), R(D) ∪ R(T) ∪ W(T))` and `disjoint(W(T), R(E))` | Sketch (L1, L2, D4); Test P6 |
+| P7 | `Compose.seq_to_par c ≡ c` | ≡ | none (the rewrite applies P3 only where its condition holds) | Proof (P3, and `≡` is a congruence for `seq` and `par`); Test P7, H5, H6 |
 
-**Proofs.**
-- **P1–P3.** These are T4, T2 and T5 lifted to whole steps. A decision reads memory only through memory features, which are included in `R(A)`, so under P3's condition `B`'s *decision* is also the same at `m` and at `m ⊕ δ_A`.
-- **P4.** `of_pure p` maps `p`'s features through `env ↦ env.snapshot`, so `R = W = ∅` and `⟦of_pure p⟧ = ⟦p⟧` (`Policy.map_snapshot`). By P3 the order of composition does not matter.
-- **P5.** `accepted` is false, so `⟦when accepted T'⟧ = ∅`.
-- **P6.** Under the condition, neither side reads anything the other writes, and they write disjoint cells. The two deltas are therefore independent and commute (D4, D5).
-  - **Counterexample:** an LRU cache's access event and its eviction both touch `last_access`, so their order changes which key is evicted (`test/cache_tests.ml`).
+**P3 in detail.**
+- `B`'s decision `D_B` is evaluated at `(s, m ⊕ δ_A)` under `seq` and at `(s, m)` under `par`. These agree on `R(D_B) ⊆ R(B)`: the condition gives `R(B)` bounded and disjoint from `W(A) ⊇ dom δ_A` (L2). By L1 the decisions are equal, errors included.
+- The same argument applies to `T_B`, which also sees the same outcome.
+- `δ_A`, `δ_B` are disjoint, so `▷ = ⊎` (D4).
+
+**Unknown dependencies block P3.** If `B` reads an unclassified getter over the environment, `R(B) = Unbounded`, `non_interfering` is false, and `seq_to_par` keeps `seq`. H5 shows the rewrite would have been wrong: `B`'s getter reads `env.memory` directly and sees `A`'s write only under `seq`.
 
 **Failure propagation.** In `par` and `seq`, an error in any component, whether in a decision, a transition or a conflict, is the step's result, and no memory is proposed. Components run in order, so the first error is the first component's.
 
 **Rejection is not failure.** A rejected decision is a successful step whose outcome has `accepted = false`. Its transition still runs, and the policy decides what a rejection means for memory: P5 gives "nothing".
 
+### Rewrites and arbitrary getters
+
+| # | Claim | Evidence |
+|---|---|---|
+| RW1 | Every rewrite in `Rewrite` other than `fuse_filters` preserves the exact sequence of feature reads (same feature, same candidate, same order). It is therefore sound for any getter, including impure ones, and needs neither A2 nor A3. | Sketch (each rewrite removes only literals, re-associates, or replaces `rank >>> take 1` by `best`, which reads keys in the same order); Test H9 |
+| RW2 | `fuse_filters` interleaves the two predicates' reads. It is applied only when every fused feature is declared `Pure`. | Test C15 (an effectful counter observes fusion; fusion is blocked) |
+
 ### Randomness
 
-| # | Law | Test |
+| # | Claim | Evidence |
 |---|---|---|
-| R1 | `Compose.check` rejects two components that draw from the same stream (`Shared_stream`) | `R1` |
-| R2 | stream renaming preserves `≈𝒟`, not `≡` | `R2` |
+| R1 | `Compose.check` rejects two components naming the same stream | Test R1 |
+| R2 | Stream renaming preserves equality in distribution (in the ideal model), not `≡` | Test R2 (exhibits a separating seed); see [randomness.md](randomness.md) |
+| R3 | Draws follow the bit-level specification exactly (replay) | Test R3, against an independent implementation |
+| R4 | Different stream names do not make draws independent across seeds: `(seed ⊕ h(s₁) ⊕ h(s₂), s₂)` draws exactly what `(seed, s₁)` draws | Proof (the key depends on `seed ⊕ h(stream)` only); Test R4 |
+| R5 | One stream drawn twice in one component is perfectly correlated | Proof; Test R5 |
 
-**Why R1.** Equal stream, seed and candidate give equal draws. Two components drawing "independently" from one stream would in fact draw identical values. Renaming one stream restores independence (RNG4 in `test/random_tests.ml`). Within one component, reusing a stream is allowed: it is the way to use the *same* draw twice, for example in both branches of an `if_`.
+## 6. Adversarial counterexamples for identity and analysis
 
-## 6. What is not covered yet
-- **Dynamic read and write sets.** The side conditions use static sets at cell-name granularity, so two writes to different entries of one table count as interfering.
-- **Memory schemas:** typing which component owns which cell, versioning and migration.
+| # | What it breaks | Evidence |
+|---|---|---|
+| H1 | String identities: register `t[x]` and entry `x` of `t` print as `s.t[x]`; with names as identities, writing both in one `all` would be a false `Conflicting_write`. Structured cells make them distinct. | Test |
+| H2 | Name-only identities: register `a` in two schemas are distinct cells. Two distinct schemas with one name in a policy are rejected (`Schema_conflict`). | Test |
+| H3 | Duplicate declarations: a schema refuses a name twice; schema names may not contain `.`, so `schema.name` determines the declaration. | Test |
+| H4 | Structural identity and a total order, on random names that include `[`, `]` and `.`. | Test (property) |
+| H7 | A user feature in namespace `memory` would make namespace-based analyses trust it. Only library-classified features may use reserved namespaces (`Reserved_namespace`). | Test |
+| U2 | A dimensionless `compute 42` read back as power; a non-numeric decision read as power; `if_` branches in different units: all rejected. | Test (`test/numeric_tests.ml`) |
+
+## 7. Assumption ledger
+
+Where each guarantee comes from. "Types" means OCaml rejects violations at compile time (`test/compile_fail/`); "validation" means a `check` function rejects them before execution; "run time" means a typed error during evaluation; "audit" means a debug-mode check that can detect, never prove; "external" means it is the adapter's obligation.
+
+| Guarantee | Types | Validation | Run time | Audit | External |
+|---|---|---|---|---|---|
+| Execution only after validation (policies, stateful policies, transitions, compositions) | ✓ abstract `checked` types; compile-fail `transition_unchecked`, `compose_unchecked` | | | | |
+| A register's new value is the same for all candidates | ✓ context expressions (compile-fail `set_from_candidate`) | | | | |
+| Cell identity | ✓ structural `Cell.t` | ✓ `Schema_conflict` | ✓ duplicate declaration raises at definition | | |
+| Distinct candidate identities | ✓ abstract `Candidate_set` | | ✓ `Duplicate_id` at construction | | |
+| Units of operands, memory writes, numeric outputs | | ✓ `Unit_mismatch`, `Output_unit_mismatch` | | | |
+| Decision does not read the outcome | | ✓ `Outcome_read_in_decision` | | | |
+| Reserved namespaces only for library features | | ✓ `Reserved_namespace` | | | |
+| Shared stream names across components | | ✓ `Shared_stream` | | | |
+| Overflow, division by zero, missing values | | | ✓ typed errors | | |
+| Single write per cell in a simultaneous step | | | ✓ `Conflicting_write` | | |
+| **A1** lens laws; setters do not mutate | | | | ✓ `Audit.lenses` | ✓ |
+| **A2** classifications are true | default `Anything` / `Unknown_effects` is true for every getter; library features true by construction | | | | ✓ for `~purity:Pure` and `Feature.Unsafe` |
+| **A3** getters are deterministic functions of their inputs | | ✓ `Volatile_feature` (registry, optional) | | ✓ `Audit` double evaluation | ✓ |
+| **A4** contracts (missingness, ranges, freshness) | | ✓ registry checks | ✓ `Stale_feature` | ✓ `Audit` | ✓ |
+| **A5** `obs` does not rescale numeric outputs | | | | | ✓ |
+| **A6** seeds of different components are not adversarially related | | | | | ✓ (R4) |
+| Model ↔ code correspondence | | | | | tested, not proved |
+
+## 8. What is not covered yet
+- **Dynamic read and write sets.** The side conditions use static footprints at location granularity, so two writes to different entries of one table count as interfering.
+- **Schema versioning and migration.**
 - **Delayed feedback** tied to an earlier decision, and **several event kinds**.
-- **Exact distributional reasoning:** for example, the probability that a randomized policy picks `x`. Today there are only samples.
+- **Exact distributional reasoning:** see [randomness.md](randomness.md).
+- **Typed stateful pipelines:** being investigated in [pipelines.md](pipelines.md) (ADR 0021, experimental).
+- **Machine-checked proofs:** none. A mechanization of §1–§5 (for example in Coq or Lean) would be the natural next step before any compiler relies on these laws.

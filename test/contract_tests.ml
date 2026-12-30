@@ -155,7 +155,9 @@ let ct2 () =
     (Registry.check_policy reg Policy.(rank [ desc (Expr.field other_unit) ]));
   (* Library-internal memory and outcome features are never registered. *)
   let r =
-    Memory.register ~name:"x" ~measure:u ~get:(fun m -> m) ~set:(fun _ v -> v)
+    Memory.register ~schema:(Memory.schema "ct") ~name:"x" ~measure:u
+      ~get:(fun m -> m)
+      ~set:(fun _ v -> v)
   in
   let sp =
     Stateful.make
@@ -287,17 +289,17 @@ type mem = { a : int64; b : int64; t : (string * int64) list }
 let ct5 () =
   let m = { a = 1L; b = 2L; t = [ ("x", 3L) ] } in
   let ra =
-    Memory.register ~name:"a" ~measure:u
+    Memory.register ~schema:(Memory.schema "ct") ~name:"a" ~measure:u
       ~get:(fun m -> m.a)
       ~set:(fun m v -> { m with a = v })
   in
   let rb =
-    Memory.register ~name:"b" ~measure:u
+    Memory.register ~schema:(Memory.schema "ct") ~name:"b" ~measure:u
       ~get:(fun m -> m.b)
       ~set:(fun m v -> { m with b = v })
   in
   let tt =
-    Memory.table ~name:"t" ~measure:u
+    Memory.table ~schema:(Memory.schema "ct") ~name:"t" ~measure:u
       ~find:(fun m k -> List.assoc_opt k m.t)
       ~set:(fun m k v -> { m with t = (k, v) :: List.remove_assoc k m.t })
   in
@@ -305,7 +307,7 @@ let ct5 () =
     (Audit.lenses ~registers:[ ra; rb ] ~tables:[ (tt, [ "x"; "y" ]) ] m 7L 8L);
   (* Writes a, and also clobbers b. *)
   let leaky =
-    Memory.register ~name:"a" ~measure:u
+    Memory.register ~schema:(Memory.schema "ct") ~name:"a" ~measure:u
       ~get:(fun m -> m.a)
       ~set:(fun m v -> { m with a = v; b = v })
   in
@@ -321,7 +323,7 @@ let ct5 () =
     (Audit.lenses ~registers:[ leaky; rb ] ~tables:[] m 7L 8L);
   (* Accumulates instead of overwriting. *)
   let adding =
-    Memory.register ~name:"a" ~measure:u
+    Memory.register ~schema:(Memory.schema "ct") ~name:"a" ~measure:u
       ~get:(fun m -> m.a)
       ~set:(fun m v -> { m with a = Int64.add m.a v })
   in
@@ -331,7 +333,7 @@ let ct5 () =
   (* Each write alone is fine, but overwriting 7 resets b: the effect depends
      on an earlier write, which only the last-write-wins check sees. *)
   let history =
-    Memory.register ~name:"a" ~measure:u
+    Memory.register ~schema:(Memory.schema "ct") ~name:"a" ~measure:u
       ~get:(fun m -> m.a)
       ~set:(fun m v -> { m with a = v; b = (if m.a = 7L then 0L else m.b) })
   in

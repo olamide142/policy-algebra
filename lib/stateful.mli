@@ -43,10 +43,17 @@ type ('s, 'm, 'c, 'b) checked
 
 val check :
   ('s, 'm, 'c, 'b) t -> (('s, 'm, 'c, 'b) checked, Error.t list) result
-(** Every error of {!Check.policy} on [decide] and of {!Transition.errors} on
-    both transitions, plus feature conflicts across all three, plus
-    {!Error.Outcome_read_in_decision} for each outcome feature the decision
-    reads. *)
+(** Every error of {!Check.policy} on [decide] and of {!Transition.check} on
+    both transitions, plus:
+    - feature conflicts across all three;
+    - {!Error.Outcome_read_in_decision} for each outcome feature the decision
+      reads;
+    - {!Error.Reserved_namespace} for a feature in ["memory"] or ["outcome"] not
+      built by {!Env};
+    - {!Error.Output_unit_mismatch} when an {!Env.output} read declares a unit
+      other than the decision's output unit ({!Check.output_measure}), or the
+      decision has none (ADR 0018);
+    - {!Error.Schema_conflict} for two distinct schemas with one name. *)
 
 val step :
   ('s, 'm, 'c, 'b) checked ->
@@ -90,11 +97,20 @@ val of_pure :
     Memory cells, as in {!Transition.reads}: over-approximations at cell-name
     granularity. *)
 
-val reads : ('s, 'm, 'c, 'b) t -> string list
-(** Cells read by the decision, the transition or the event transition. *)
+val reads : ('s, 'm, 'c, 'b) t -> Cell.footprint
+(** Memory locations read by the decision, the transition or the event
+    transition ({!Env.footprint}): [Unbounded] if any of them reads a feature
+    with unknown dependencies, such as an unclassified getter over the
+    environment. *)
 
-val writes : ('s, 'm, 'c, 'b) t -> string list
-(** Cells written by the transition or the event transition. *)
+val writes : ('s, 'm, 'c, 'b) t -> Cell.location list
+(** Locations written by the transition or the event transition. Sorted, unique.
+*)
+
+val write_footprint : ('s, 'm, 'c, 'b) t -> Cell.footprint
+
+val schemas : ('s, 'm, 'c, 'b) t -> Cell.schema list
+(** Schemas of the locations it reads (when known) and writes. *)
 
 val streams : ('s, 'm, 'c, 'b) t -> string list
 (** Random streams drawn from anywhere in the policy. Sorted, unique. *)

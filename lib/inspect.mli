@@ -19,3 +19,8 @@ val features : ('s, 'a, 'b) Policy.t -> Feature.Id.t list
 
 val streams : ('s, 'a, 'b) Policy.t -> string list
 (** Random streams drawn from ({!Expr.uniform}), with repetitions. *)
+
+val dependencies :
+  ('s, 'a, 'b) Policy.t -> (Feature.Id.t * Feature.dependency) list
+(** Every feature read with its dependency class (ADR 0017), in the order of
+    {!feature_uses}, with repetitions. *)

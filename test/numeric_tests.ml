@@ -133,6 +133,8 @@ let pid_laws =
         | _ -> false);
   ]
 
+let schema = Memory.schema "numeric_tests"
+
 let unit_tests =
   let t name f = Alcotest.test_case name `Quick f in
   [
@@ -149,13 +151,20 @@ let unit_tests =
             | _ -> Alcotest.fail "expected 7"));
     t "transition reads the numeric output" (fun () ->
         let last =
-          Memory.register ~name:"last" ~measure:Pid.power
+          Memory.register ~schema ~name:"last" ~measure:Pid.power
             ~get:(fun (m : int64) -> m)
             ~set:(fun _ v -> v)
         in
+        (* The decision outputs power: a snapshot quantity in power. *)
+        let setpoint () =
+          Expr.snapshot
+            (Env.lift_snapshot
+               (Feature.snapshot ~namespace:"pid" ~name:"setpoint" ~ty:Value.Int
+                  ~measure:Pid.power (fun () -> Some 42L)))
+        in
         let p =
           Stateful.make
-            ~decide:(Policy.compute (Expr.int 42L))
+            ~decide:(Policy.compute (setpoint ()))
             ~observe:Outcome.of_number
             ~transition:
               (Transition.set last
@@ -168,6 +177,64 @@ let unit_tests =
             Alcotest.(check bool)
               "memory" true
               (Stateful.step c ~memory:0L () Pid.no_candidates = Ok (42L, 42L)));
+    t "U2 a relabelled output unit is rejected" (fun () ->
+        (* compute 42 is dimensionless; reading it as power would relabel a
+           number without a conversion (ADR 0018). *)
+        let last =
+          Memory.register ~schema:(Memory.schema "u2") ~name:"last"
+            ~measure:Pid.power
+            ~get:(fun (m : int64) -> m)
+            ~set:(fun _ v -> v)
+        in
+        let relabel decide =
+          Stateful.make ~decide ~observe:Outcome.of_number
+            ~transition:
+              (Transition.set last
+                 (Expr.snapshot (Env.output ~measure:Pid.power ())))
+        in
+        let expect name decided result =
+          match result with
+          | Error es ->
+              Alcotest.(check bool)
+                name true
+                (List.exists
+                   (function
+                     | Error.Output_unit_mismatch { decided = d; _ } ->
+                         d = decided
+                     | _ -> false)
+                   es)
+          | Ok _ -> Alcotest.failf "%s: accepted" name
+        in
+        expect "dimensionless" (Some Value.Measure.Unitless)
+          (Stateful.check (relabel (Policy.compute (Expr.int 42L))));
+        (* A non-numeric decision has no output unit to relabel. *)
+        expect "not numeric" None
+          (Stateful.check
+             (Stateful.make
+                ~decide:Policy.(rank [] >>> take 1)
+                ~observe:(fun s -> Outcome.of_selection s)
+                ~transition:
+                  (Transition.set last
+                     (Expr.snapshot (Env.output ~measure:Pid.power ())))));
+        (* Branches of a numeric decision must agree on their unit. *)
+        let tick () =
+          Expr.snapshot
+            (Feature.snapshot ~namespace:"pid" ~name:"t" ~ty:Value.Int
+               ~measure:(Named "tick") (fun () -> Some 1L))
+        in
+        match
+          Check.policy
+            (Policy.if_ Expr.true_
+               (Policy.compute (tick ()))
+               (Policy.compute
+                  (Expr.snapshot
+                     (Feature.snapshot ~namespace:"pid" ~name:"p" ~ty:Value.Int
+                        ~measure:Pid.power (fun () -> Some 1L)))))
+        with
+        | Error
+            [ Error.Unit_mismatch { node = "if branches (output unit)"; _ } ] ->
+            ()
+        | _ -> Alcotest.fail "branches with different units accepted");
     t "gain units are checked" (fun () ->
         (* kp declared as plain power: kp * e is power*level, not power. *)
         let bad_kp =

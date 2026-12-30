@@ -146,17 +146,32 @@ val compare_with : cmp -> int64 -> int64 -> bool
 
 val to_string : ('s, 'c, 'a) t -> string
 
+val dependencies : ('s, 'c, 'a) t -> (Feature.Id.t * Feature.dependency) list
+(** Every feature read, with its dependency class, in evaluation order and with
+    repetitions (ADR 0017). *)
+
 val features : ('s, 'c, 'a) t -> Feature.Id.t list
 (** Every feature read, in evaluation order, with repetitions. *)
 
 val streams : ('s, 'c, 'a) t -> string list
 (** The random streams drawn from ({!uniform}), with repetitions. *)
 
+type ('s, 'u) feature_map = {
+  candidate : 'c 'a. ('s, 'c, 'a) Feature.t -> ('u, 'c, 'a) Feature.t;
+  snapshot : 'a. ('s, 'a) Feature.snapshot -> ('u, 'a) Feature.snapshot;
+}
+(** A way to read every feature from another context. *)
+
+val map_features : ('s, 'u) feature_map -> ('s, 'c, 'a) t -> ('u, 'c, 'a) t
+(** [e] with every feature replaced through the map; the structure is unchanged.
+*)
+
 val map_snapshot : ('t -> 's) -> ('s, 'c, 'a) t -> ('t, 'c, 'a) t
 (** [map_snapshot f e] reads every feature of [e] from a larger context ['t]
     through [f] ({!Feature.contramap}); identities, units and structure are
-    unchanged, and [eval (f t) e = eval t (map_snapshot f e)]. Used to embed
-    pure policies in stateful environments. *)
+    unchanged, and [eval (f t) e = eval t (map_snapshot f e)]. Because [f] is
+    arbitrary, the features are classified {!Feature.unknown}; use
+    {!map_features} with {!Env.lift} to keep classifications. *)
 
 (** {1 Evaluation} *)
 

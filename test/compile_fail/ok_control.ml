@@ -24,13 +24,15 @@ let _ =
 
 (* Stateful: a register write from the snapshot or memory, and a
    per-candidate table write from a candidate feature. *)
+let schema = Memory.schema "ok_control"
+
 let reg =
-  Memory.register ~name:"r" ~measure:Unitless
+  Memory.register ~schema ~name:"r" ~measure:Unitless
     ~get:(fun (m : int64) -> m)
     ~set:(fun _ v -> v)
 
 let tbl =
-  Memory.table ~name:"t" ~measure:Unitless
+  Memory.table ~schema ~name:"t" ~measure:Unitless
     ~find:(fun (_ : int64) _ -> None)
     ~set:(fun m _ _ -> m)
 

@@ -18,9 +18,10 @@ type memory = { tat : int64 }
 
 let tick = Value.Measure.Named "tick"
 let empty = { tat = 0L }
+let schema = Memory.schema "rate_limiter"
 
 let tat_cell =
-  Memory.register ~name:"tat" ~measure:tick
+  Memory.register ~schema ~name:"tat" ~measure:tick
     ~get:(fun m -> m.tat)
     ~set:(fun _ v -> { tat = v })
 

@@ -56,7 +56,21 @@ type t =
   | Shared_stream of { stream : string }
       (** Two composed components draw from the same random stream
           ({!Compose.check}). *)
-  | Conflicting_write of { cell : string }
+  | Schema_conflict of { schema : string }
+      (** Two distinct memory schemas with the same name are used by one policy,
+          so its printed cell identities would be ambiguous. *)
+  | Reserved_namespace of { feature : string }
+      (** A feature in a namespace reserved for library features (["memory"],
+          ["outcome"]) was not built by the library. *)
+  | Output_unit_mismatch of {
+      feature : string;
+      declared : Value.Measure.t;
+      decided : Value.Measure.t option;
+    }
+      (** An outcome-output feature declares a unit different from the
+          decision's numeric output unit, or the decision's output unit is
+          unknown ([decided = None]). *)
+  | Conflicting_write of { cell : Cell.t }
       (** One memory cell was written twice in one transition step. *)
   | Outcome_read_in_decision of { feature : string }
       (** A stateful policy's decision reads an outcome feature, which exists

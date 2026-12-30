@@ -143,6 +143,19 @@ let rec to_string : type s c a. (s, c, a) t -> string = function
 
 (* Every feature read, in evaluation order, with repetitions. [Check] uses the
    repetitions to detect one name declared with different metadata. *)
+let rec dependencies : type s c a.
+    (s, c, a) t -> (Feature.Id.t * Feature.dependency) list = function
+  | Int _ | Bool _ -> []
+  | Field f -> [ (Feature.id f, Feature.dependency f) ]
+  | Snapshot f -> [ (Feature.snapshot_id f, Feature.snapshot_dependency f) ]
+  | Ctx e -> dependencies e
+  | Arith (_, a, b) -> dependencies a @ dependencies b
+  | Cmp (_, a, b) -> dependencies a @ dependencies b
+  | And (a, b) -> dependencies a @ dependencies b
+  | Or (a, b) -> dependencies a @ dependencies b
+  | Not a -> dependencies a
+  | Uniform { seed; bound; _ } -> dependencies seed @ dependencies bound
+
 let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
   | Int _ | Bool _ -> []
   | Field f -> [ Feature.id f ]
@@ -165,22 +178,36 @@ let rec streams : type s c a. (s, c, a) t -> string list = function
   | Not a -> streams a
   | Uniform { seed; stream; bound } -> (stream :: streams seed) @ streams bound
 
-(* Structure-preserving: only the features' snapshot accessor changes. *)
-let rec map_snapshot : type s u c a. (u -> s) -> (s, c, a) t -> (u, c, a) t =
+type ('s, 'u) feature_map = {
+  candidate : 'c 'a. ('s, 'c, 'a) Feature.t -> ('u, 'c, 'a) Feature.t;
+  snapshot : 'a. ('s, 'a) Feature.snapshot -> ('u, 'a) Feature.snapshot;
+}
+
+(* Structure-preserving: only the features change. *)
+let rec map_features : type s u c a.
+    (s, u) feature_map -> (s, c, a) t -> (u, c, a) t =
  fun f -> function
   | Int n -> Int n
   | Bool b -> Bool b
-  | Field k -> Field (Feature.contramap f k)
-  | Snapshot k -> Snapshot (Feature.contramap_snapshot f k)
-  | Ctx e -> Ctx (map_snapshot f e)
-  | Arith (op, a, b) -> Arith (op, map_snapshot f a, map_snapshot f b)
-  | Cmp (op, a, b) -> Cmp (op, map_snapshot f a, map_snapshot f b)
-  | And (a, b) -> And (map_snapshot f a, map_snapshot f b)
-  | Or (a, b) -> Or (map_snapshot f a, map_snapshot f b)
-  | Not a -> Not (map_snapshot f a)
+  | Field k -> Field (f.candidate k)
+  | Snapshot k -> Snapshot (f.snapshot k)
+  | Ctx e -> Ctx (map_features f e)
+  | Arith (op, a, b) -> Arith (op, map_features f a, map_features f b)
+  | Cmp (op, a, b) -> Cmp (op, map_features f a, map_features f b)
+  | And (a, b) -> And (map_features f a, map_features f b)
+  | Or (a, b) -> Or (map_features f a, map_features f b)
+  | Not a -> Not (map_features f a)
   | Uniform { seed; stream; bound } ->
       Uniform
-        { seed = map_snapshot f seed; stream; bound = map_snapshot f bound }
+        { seed = map_features f seed; stream; bound = map_features f bound }
+
+let map_snapshot g e =
+  map_features
+    {
+      candidate = (fun k -> Feature.contramap g k);
+      snapshot = (fun k -> Feature.contramap_snapshot g k);
+    }
+    e
 
 (* Comparisons go through Int64.compare; nothing is subtracted, so no
    comparison can overflow. *)

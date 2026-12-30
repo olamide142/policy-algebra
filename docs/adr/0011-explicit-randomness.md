@@ -1,6 +1,6 @@
 # ADR 0011 — Explicit randomness
 
-Status: accepted (2026-12-30)
+Status: accepted (2026-12-30); claims about independence and uniformity refined by [ADR 0019](0019-stochastic-semantics.md)
 
 ## Context
 README §3.3 and §15.3 require stochastic policies to receive randomness *explicitly* (ξ), so that evaluation stays reproducible: "the distribution is the semantic object, a seeded sample is an execution". The core must contain no implicit randomness (README checklist). Epsilon-greedy, bandits, random sampling and retry jitter need it ([generality.md](../generality.md)).
@@ -13,8 +13,8 @@ README §3.3 and §15.3 require stochastic policies to receive randomness *expli
 
 2. **A draw is a specified pure function** of the seed, a stream name, the candidate's identity (in a candidate expression) and the bound (`Value.uniform`):
    - it is built from FNV-1a and the SplitMix64 finalizer, with the composition spelled out in `value.mli` so that another implementation (a portable IR, a hardware backend) can reproduce it bit for bit;
-   - **streams** make draws for different purposes independent (exploration vs. arm choice), so adding a draw does not change existing ones;
-   - **candidate identity** makes per-candidate draws independent, so `rank [asc (uniform ...)]` is a random order and `filter (uniform ... < p)` is Bernoulli sampling.
+   - **streams** give draws for different purposes different keys (exploration vs. arm choice), so adding a draw does not change existing ones; they are independent only in the ideal model and only under the same seed (ADR 0019);
+   - **candidate identity** gives per-candidate draws different keys (independent in the ideal model), so `rank [asc (uniform ...)]` is a random order and `filter (uniform ... < p)` is Bernoulli sampling.
 
 3. **No modulo bias.** The draw rejects raw values below `2⁶⁴ mod bound` and retries with the next counter value; every residue is then equally likely. With bound `3·2⁶¹`, a plain modulo would put 3/4 of draws below `2⁶²` instead of the correct 2/3. A test checks the frequency.
 

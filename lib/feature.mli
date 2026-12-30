@@ -16,6 +16,36 @@
 
 type scope = Candidate | Snapshot
 
+(** {1 Dependency and effect classes}
+
+    ADR 0017. Every feature carries a classification used by analyses that must
+    be sound for arbitrary getters: which part of its context it may read, and
+    whether evaluating it may have effects. The default is the conservative
+    class: unknown effects, reads anything. *)
+
+type purity =
+  | Pure
+      (** Declared by the adapter: the getter is a function of its arguments,
+          with no effects. An external contract ({!Audit} can detect, not prove,
+          a violation). *)
+  | Unknown_effects
+      (** The default: the getter may have effects or depend on hidden state.
+          Rewrites that reorder or drop feature reads are blocked. *)
+
+type outcome_field = Selected_count | Accepted | Output | Was_selected
+
+type reads =
+  | Anything  (** Anything reachable from its context. The default. *)
+  | Domain
+      (** Only the domain snapshot of a stateful environment ({!Env.lift}). *)
+  | Memory of Cell.location  (** One memory location ({!Env.register}). *)
+  | Outcome of outcome_field  (** One outcome field ({!Env}). *)
+
+type dependency = { purity : purity; reads : reads }
+
+val unknown : dependency
+(** [{ purity = Unknown_effects; reads = Anything }]. *)
+
 module Id : sig
   type t = private {
     namespace : string;
@@ -42,6 +72,7 @@ type ('s, 'a) snapshot
 (** A feature of snapshot ['s] alone, of type ['a]. *)
 
 val candidate :
+  ?purity:purity ->
   namespace:string ->
   name:string ->
   ty:'a Value.ty ->
@@ -50,6 +81,7 @@ val candidate :
   ('s, 'c, 'a) t
 
 val snapshot :
+  ?purity:purity ->
   namespace:string ->
   name:string ->
   ty:'a Value.ty ->
@@ -59,8 +91,9 @@ val snapshot :
 
 val contramap : ('t -> 's) -> ('s, 'c, 'a) t -> ('t, 'c, 'a) t
 (** [contramap f k] reads [k] from a larger context ['t], through [f]. The
-    identity and metadata are unchanged: it is the same feature. Used to read
-    domain features from a stateful policy's environment. *)
+    identity and metadata are unchanged. Because [f] is arbitrary, the result is
+    classified {!unknown}; {!Env.lift} is the classified way to read domain
+    features from a stateful environment. *)
 
 val contramap_snapshot : ('t -> 's) -> ('s, 'a) snapshot -> ('t, 'a) snapshot
 val id : ('s, 'c, 'a) t -> Id.t
@@ -86,3 +119,14 @@ val instrument_snapshot :
   (('s -> 'a option) -> 's -> 'a option) ->
   ('s, 'a) snapshot ->
   ('s, 'a) snapshot
+
+val dependency : ('s, 'c, 'a) t -> dependency
+val snapshot_dependency : ('s, 'a) snapshot -> dependency
+
+(** Assert a classification. The library uses this for the features it builds
+    ({!Env}). An adapter that uses it takes on the obligation that the
+    classification is true: analyses and rewrites trust it. *)
+module Unsafe : sig
+  val classify : dependency -> ('s, 'c, 'a) t -> ('s, 'c, 'a) t
+  val classify_snapshot : dependency -> ('s, 'a) snapshot -> ('s, 'a) snapshot
+end

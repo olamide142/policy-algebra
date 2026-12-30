@@ -2,7 +2,7 @@
 
 Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, `Compute`, `Aggregate`/`Require`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
 
-Property tests are **evidence, not proof**. Each law below has a proof sketch against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
+Property tests are **evidence, not proof**. Each law below has a proof sketch (hand-written, not machine-checked; evidence levels as in [ADR 0020](adr/0020-evidence-and-assumptions.md)) against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
 
 ## Equivalence
 
@@ -155,11 +155,12 @@ Composition laws for stateful policies (T1–T8, P1–P6, counterexamples C9–C
 | C6 | `rank >>> take 1` before packing ≡ packing | truncation drops C, which would have fit | `C6` |
 | C7 | `if_ c P P ≡ P` always | the condition is evaluated even when both branches agree, and can fail | `C7` |
 | C8 | `p >>> compute e ≡ compute e` always | `compute` ignores its input, but `p` still runs, and its error is reported | `C8` |
+| C15 | filter fusion is harmless for any getter | an effectful getter observes the interleaved read order: `filter p >>> filter q` and `filter (p && q)` select different candidates | `C15` |
 
 ## Rewrites
 
-`Rewrite.simplify` takes the equivalence to preserve as a required argument: `Exact` (`≡`; no filter fusion) or `Decision_and_success` (`≈s`). Tests `S1`–`S4`. `lib/rewrite.mli` implements A1 (`eliminate_id`), A2 (`right_associate`), F1 (`drop_true_filters`), F3 (`fuse_filters`), R1 (`rank_take1_to_best`) and IF1/IF2 (`fold_conditions`). Every rewrite also applies inside `if_` and `both` branches (test `S3`, and a structural unit test). Each function's documentation states which relation it preserves. `simplify` composes them and therefore preserves `≈s`, but not `≡`, because of F3. Tests `S1` (total predicates: decisions equal) and `S2` (partial predicates: `≈s`) check it on random well-typed pipelines.
+`Rewrite.simplify` takes the equivalence to preserve as a required argument: `Exact` (`≡`; no filter fusion) or `Decision_and_success` (`≈s`). Tests `S1`–`S4`. `lib/rewrite.mli` implements A1 (`eliminate_id`), A2 (`right_associate`), F1 (`drop_true_filters`), F3 (`fuse_filters`), R1 (`rank_take1_to_best`) and IF1/IF2 (`fold_conditions`). Every rewrite also applies inside `if_` and `both` branches (test `S3`, and a structural unit test). Each function's documentation states which relation it preserves. **Arbitrary getters** ([ADR 0017](adr/0017-dependency-classification.md)): every rewrite except F3 preserves the exact sequence of feature reads, so it is sound whatever the getters do (RW1, test `H9`). F3 reorders reads and is applied only when every fused feature is declared `Pure` (`C15`). `simplify` composes them and therefore preserves `≈s`, but not `≡`, because of F3. Tests `S1` (total predicates: decisions equal) and `S2` (partial predicates: `≈s`) check it on random well-typed pipelines.
 
 ## Typing (README §10.3)
 
-`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, an aggregate over the wrong collection, a register write that reads a candidate feature, and building a raw private constructor. A positive control in the same directory must compile.
+`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, an aggregate over the wrong collection, a register write that reads a candidate feature, building a raw private constructor, and executing an unchecked transition or composition (ADR 0015). A positive control in the same directory must compile.

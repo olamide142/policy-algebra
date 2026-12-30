@@ -23,20 +23,21 @@ type mem = {
 
 let u = Value.Measure.Named "u"
 let m0 = { a = 1L; b = 2L; c = 3L; t = []; s = [] }
-let reg name get set = Memory.register ~name ~measure:u ~get ~set
+let schema = Memory.schema "stateful_laws"
+let reg name get set = Memory.register ~schema ~name ~measure:u ~get ~set
 let ra = reg "a" (fun m -> m.a) (fun m v -> { m with a = v })
 let rb = reg "b" (fun m -> m.b) (fun m v -> { m with b = v })
 let rc = reg "c" (fun m -> m.c) (fun m v -> { m with c = v })
 
 let tt =
-  Memory.table ~name:"t" ~measure:u
+  Memory.table ~schema ~name:"t" ~measure:u
     ~find:(fun m k -> List.assoc_opt k m.t)
     ~set:(fun m k v ->
       { m with t = List.sort compare ((k, v) :: List.remove_assoc k m.t) })
 
 (* A second table, so a transition can read [t] without writing it. *)
 let ts =
-  Memory.table ~name:"s" ~measure:u
+  Memory.table ~schema ~name:"s" ~measure:u
     ~find:(fun m k -> List.assoc_opt k m.s)
     ~set:(fun m k v ->
       { m with s = List.sort compare ((k, v) :: List.remove_assoc k m.s) })
@@ -237,10 +238,16 @@ let rec build = function
 
 let set_of sel = Result.get_ok (Candidate_set.of_list ~id:(fun c -> c.id) sel)
 
+(* Transitions are executed only after validation (ADR 0015). *)
+let checked t =
+  match Transition.check t with
+  | Ok c -> c
+  | Error es -> failwith (String.concat "; " (List.map Error.to_string es))
+
 let apply (s, m, sel) t =
   Transition.apply
     (Env.after (Env.before s m) (Outcome.of_set (set_of sel)))
-    (build t)
+    (checked (build t))
 
 let exact x y = x = y
 
@@ -250,9 +257,10 @@ let succ x y =
   | Error _, Error _ -> true
   | _ -> false
 
-let disjoint xs ys = List.for_all (fun x -> not (List.mem x ys)) xs
+let disjoint = Cell.disjoint
+let ( @ ) = Cell.union
 let r t = Transition.reads (build t)
-let w t = Transition.writes (build t)
+let w t = Cell.within (Transition.writes (build t))
 let test = QCheck.Test.make ~count:500
 
 let arb_n n =
@@ -353,7 +361,7 @@ let counterexamples =
         Alcotest.(check bool)
           "all" true
           (apply wd (All [ a; b ])
-          = Error (Error.Conflicting_write { cell = "a" })));
+          = Error (Error.Conflicting_write { cell = Memory.register_cell ra })));
     t "C11 when does not distribute over seq when the guard reads a write"
       (fun () ->
         (* when a < 2: (a := 5 then b := 9): a = 1 < 2 holds once. *)
@@ -385,7 +393,13 @@ let atom ?(stream = None) (d, t) =
   | Ok c -> Compose.atom c
   | Error es -> failwith (String.concat "; " (List.map Error.to_string es))
 
-let run_c c (s, m, sel) = Compose.step c ~memory:m s (set_of sel)
+(* Compositions are executed only after validation (ADR 0015). *)
+let checked_c c =
+  match Compose.check c with
+  | Ok c -> c
+  | Error es -> failwith (String.concat "; " (List.map Error.to_string es))
+
+let run_c c (s, m, sel) = Compose.step (checked_c c) ~memory:m s (set_of sel)
 
 let arb_atoms n =
   QCheck.make
@@ -401,8 +415,25 @@ let reassoc = function
   | Ok (((x, y), z), m) -> Ok ((x, (y, z)), m)
   | Error e -> Error e
 
+(* How often P7 actually rewrites [seq a b] (printed by the coverage
+   check in docs; the law must not hold vacuously). *)
+let rewritten = ref 0
+
 let policy_laws =
   [
+    test ~name:"P7 seq_to_par preserves exact results" (arb_atoms 3)
+      (fun (ps, wd) ->
+        three
+          (fun a b c ->
+            let a = atom a and b = atom b and c = atom c in
+            let same x = exact (run_c (Compose.seq_to_par x) wd) (run_c x wd) in
+            (match Compose.seq_to_par Compose.(seq a b) with
+            | Compose.Par _ -> incr rewritten
+            | _ -> ());
+            same Compose.(seq a b)
+            && same Compose.(seq (seq a b) c)
+            && same Compose.(seq a (par b c)))
+          ps);
     test ~name:"P1 par commutes up to swapping outputs (≈s)" (arb_atoms 2)
       (fun (ps, wd) ->
         two
@@ -458,7 +489,7 @@ let policy_laws =
             &&
             match
               ( run_c (Compose.par p q) wd,
-                Compose.step q ~memory:m s (set_of sel) )
+                Compose.step (checked_c q) ~memory:m s (set_of sel) )
             with
             | Ok ((x, y), m1), Ok (y', m2) ->
                 Eval.run pure_v s (set_of []) = Ok x && y = y' && m1 = m2
@@ -504,7 +535,7 @@ let p6 =
           ~observe:Outcome.of_number ~transition:(build t)
         |> Stateful.on_event (build ev)
       in
-      let rd = List.filter_map Env.memory_cell (Expr.features (build_e d)) in
+      let rd = Env.footprint (Expr.dependencies (build_e d)) in
       QCheck.assume (disjoint (w ev) (rd @ r t @ w t) && disjoint (w t) (r ev));
       let c = Result.get_ok (Stateful.check p) and set = set_of sel in
       let first =
@@ -555,8 +586,8 @@ let randomness =
           (freq "s1"));
   ]
 
-let unit_tests = counterexamples @ randomness
+let unit_tests = List.append counterexamples randomness
 
 let properties =
   List.map QCheck_alcotest.to_alcotest
-    (transition_laws @ policy_laws @ [ p5; p6 ])
+    (List.concat [ transition_laws; policy_laws; [ p5; p6 ] ])
