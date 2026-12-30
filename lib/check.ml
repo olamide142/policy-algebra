@@ -84,6 +84,7 @@ let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
   | If (c, p, q) -> expr_errors ~node:"if" c @ node_errors p @ node_errors q
   | Both (p, q) -> node_errors p @ node_errors q
   | Guard e -> expr_errors ~node:"guard" e
+  | Compute e -> expr_errors ~node:"compute" e
   | Fst | Snd | Accept | Reject _ -> []
 
 (* One error per conflicting pair: [seen] keeps the first declaration of each

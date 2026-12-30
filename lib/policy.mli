@@ -40,6 +40,7 @@ type ('s, 'a, 'b) t = private
       -> ('s, 'c Selection.t, 'c Selection.t Verdict.t) t
   | Accept : ('s, 'a, 'a Verdict.t) t
   | Reject : string -> ('s, 'a, 'b Verdict.t) t
+  | Compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
 
 val id : ('s, 'a, 'a) t
 
@@ -115,3 +116,9 @@ val accept : ('s, 'a, 'a Verdict.t) t
 
 val reject : string -> ('s, 'a, 'b Verdict.t) t
 (** A deliberate refusal to decide, with a reason. It ignores its input. *)
+
+val compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
+(** A numeric decision (ADR 0009): evaluate a context expression, from the
+    snapshot (and, in a stateful policy, memory), ignoring the input. Used for
+    decisions that are quantities rather than selections, such as a controller's
+    output or a replica count. Its unit is the expression's. *)

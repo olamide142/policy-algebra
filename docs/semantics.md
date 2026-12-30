@@ -40,6 +40,9 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 - **Accept** wraps its input as `Accepted`. **Reject(r)** ignores its input and returns `Rejected { reason = r; violations = [] }`.
 - A rejection is a successful evaluation. Errors are reserved for invalid input.
 
+## Numeric decisions
+**Compute(e)**: evaluate the context expression `e` against the snapshot, ignoring the input. The result is the `int64` value, with `e`'s unit; an error in `e` is the result. In a stateful policy, `Outcome.of_number` passes the value to the transition, which reads it with `Env.output`.
+
 ## Proposals
 `Proposal.make ~version P s x` evaluates the context expression `version` against `s`, then `P` (traced). It records the version, `P`'s printed form and read set, the decision and the trace. `Proposal.validate ~current_version` fails with `Stale_snapshot` unless the versions are equal.
 

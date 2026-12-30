@@ -9,7 +9,8 @@
   token_bucket
   retry_backoff
   autoscaler
-  cache)
+  cache
+  pid)
  (libraries policy_algebra))
 
 (executables

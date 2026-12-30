@@ -171,6 +171,7 @@ Every law, rewrite and check of the stateless algebra therefore applies to the d
 | A decision never reads its own outcome | `Stateful.check`; outcome features are `None` while deciding | `decision may not read outcome` |
 | A register write is snapshot-only | `Transition.set` takes a context expression | `compile_fail/set_from_candidate.ml` |
 | Same inputs, same history | `Stateful.simulate` is pure | `ST1` |
+| A numeric decision is snapshot-scoped and unit-checked | `Policy.Compute` takes a context expression; `Check` | `gain units are checked`, `PID1 PID2` |
 | Event transitions are checked and applied like decision transitions | `Stateful.check`, `Stateful.react` | `event transitions are checked`, `react writes only the event's candidates`, `CA1`, `CA2` |
 
 ## 5. Walkthrough: one evaluation
@@ -209,6 +210,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Laws | `test/law_properties.ml` | properties 5, 6, 14 and laws F1–F5, R1, B1; rewrites on random typed pipelines, including predicates that fail |
 | Operators | `test/operator_tests.ml`, `test/operator_laws.ml` | arithmetic, `if_`, product and partition, guards, proposals, named policies, rewrites inside branches |
 | Arithmetic | `test/arith_laws.ml`, `test/arith_examples.ml` | multiplication and division against independent definitions, unit group laws, and laws of the token bucket, retry and autoscaler examples |
+| Numeric decisions | `test/numeric_tests.ml` | `compute` (N1, C8, trace), transitions reading the output, PID against a reference (PID1, PID2), autoscaler agreement (AS2) |
 | Events | `test/cache_tests.ml` | `react`, and LRU/LFU caches against reference caches (CA1, CA2) |
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
@@ -226,14 +228,14 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 5d)
+## 9. Known limitations (after Phase 5e)
 
 - **Missing:**
   - no fixed-point or rational type, and no exact `a × b / c` with a wide intermediate (ADR 0007);
   - one event kind per policy, with no event payloads beyond the candidates involved and no delayed feedback tied to an earlier decision (ADR 0008);
   - one resource only;
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
-  - guards are per-candidate only, with no aggregate guards such as "at least k selected";
+  - guards are per-candidate only, with no aggregate guards such as "at least k selected"; numeric decisions are context expressions, with no aggregates over candidates (sum, count) and no vector outputs (ADR 0009);
   - no explicit randomness;
   - no serialization or portable IR; no memory schema versioning.
 - **Limited:**

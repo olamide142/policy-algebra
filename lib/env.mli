@@ -53,6 +53,11 @@ val table :
 val selected_count : unit -> (('s, 'm, 'c) t, int64) Feature.snapshot
 val accepted : unit -> (('s, 'm, 'c) t, bool) Feature.snapshot
 
+val output :
+  measure:Value.Measure.t -> unit -> (('s, 'm, 'c) t, int64) Feature.snapshot
+(** The numeric decision ({!Outcome.of_number}), with its declared unit. Missing
+    for any other outcome. *)
+
 val was_selected : id:('c -> string) -> (('s, 'm, 'c) t, 'c, bool) Feature.t
 (** Whether this candidate was selected by the decision. *)
 

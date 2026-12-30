@@ -42,6 +42,11 @@ let accepted () =
     ~measure:Unitless (fun env ->
       Option.map (fun (o : _ Outcome.t) -> o.accepted) env.outcome)
 
+let output ~measure () =
+  Feature.snapshot ~namespace:outcome_namespace ~name:"output" ~ty:Value.Int
+    ~measure (fun env ->
+      Option.bind env.outcome (fun (o : _ Outcome.t) -> o.value))
+
 let was_selected ~id =
   Feature.candidate ~namespace:outcome_namespace ~name:"was_selected"
     ~ty:Value.Bool ~measure:Unitless (fun env c ->

@@ -32,6 +32,7 @@ type step =
       (** [taken] is the value of the condition: [true] ran the first branch. *)
   | Guarded of { guard : string; violations : string list }
   | Rejected_by of { reason : string }
+  | Computed of { expr : string; value : int64 }
 
 val run : ('s, 'a, 'b) Check.checked -> 's -> 'a -> ('b, Error.t) result
 

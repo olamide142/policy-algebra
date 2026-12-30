@@ -1,14 +1,21 @@
 (* Decision summaries for transitions. See outcome.mli. *)
 
-type 'c t = { selected : 'c Candidate_set.entry list; accepted : bool }
+type 'c t = {
+  selected : 'c Candidate_set.entry list;
+  accepted : bool;
+  value : int64 option;
+}
 
-let of_set s = { selected = Candidate_set.entries s; accepted = true }
-let of_selection s = { selected = Selection.entries s; accepted = true }
-let of_allocation a = { selected = Allocation.selected a; accepted = true }
+let accepted selected = { selected; accepted = true; value = None }
+let of_set s = accepted (Candidate_set.entries s)
+let of_selection s = accepted (Selection.entries s)
+let of_allocation a = accepted (Allocation.selected a)
 
 let of_verdict = function
   | Verdict.Accepted s -> of_selection s
-  | Verdict.Rejected _ -> { selected = []; accepted = false }
+  | Verdict.Rejected _ -> { selected = []; accepted = false; value = None }
+
+let of_number n = { selected = []; accepted = true; value = Some n }
 
 let selected_ids o =
   List.map (fun (e : _ Candidate_set.entry) -> e.id) o.selected

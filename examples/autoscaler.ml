@@ -54,6 +54,12 @@ let policy = Policy.(rank [ asc shortfall; asc replicas ] >>> first)
 (* The closed form, as a context expression, for comparison. *)
 let desired () = Expr.(div_ceil (mul (current ()) (metric ())) (target ()))
 
+(* The same rule as a numeric decision (ADR 0009): the replica count itself,
+   rather than a selected candidate. Law AS2: it agrees with [policy] over
+   the range [lo, hi]. *)
+let compute_policy ~lo ~hi =
+  Policy.compute Expr.(max_ (int lo) (min_ (int hi) (desired ())))
+
 let range ~min ~max =
   Result.get_ok
     (Candidate_set.of_list

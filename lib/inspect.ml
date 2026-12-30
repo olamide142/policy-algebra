@@ -38,6 +38,7 @@ let rec stages : type s a b. (s, a, b) Policy.t -> string list = function
   | Guard e -> [ Printf.sprintf "guard(%s)" (Expr.to_string e) ]
   | Accept -> [ "accept" ]
   | Reject reason -> [ Printf.sprintf "reject(%S)" reason ]
+  | Compute e -> [ Printf.sprintf "compute(%s)" (Expr.to_string e) ]
 
 and to_string : type s a b. (s, a, b) Policy.t -> string =
  fun p -> String.concat " >> " (stages p)
@@ -57,6 +58,7 @@ let rec feature_uses : type s a b. (s, a, b) Policy.t -> Feature.Id.t list =
   | Both (p, q) -> feature_uses p @ feature_uses q
   | Fst | Snd | Accept | Reject _ -> []
   | Guard e -> Expr.features e
+  | Compute e -> Expr.features e
 
 (* Keep the first use of each feature name, in order. *)
 let features p =

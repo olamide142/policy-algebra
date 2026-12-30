@@ -1,6 +1,6 @@
 # Algebra laws (v0.1)
 
-Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
+Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, `Compute`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
 
 Property tests are **evidence, not proof**. Each law below has a proof sketch against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
 
@@ -113,6 +113,10 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 | ST3 | round robin over a fixed set of `n` workers, with strictly increasing `now`, serves each exactly once in every `n` consecutive steps | `ST3` |
 | ST4 | the GCRA limiter agrees with an independent implementation, and accepted times satisfy `aⱼ − aᵢ ≥ (j − i − (B − 1))·T` | `ST4` |
 | ST5 | a rejected request leaves the limiter's memory unchanged | `ST5` |
+| N1 | `p >>> compute e ≡ compute e` when `p` is total | `N1`; non-law `C8` otherwise |
+| PID1 | the PID example agrees with a direct implementation using the same integer rounding | `PID1 PID2` |
+| PID2 | the PID output stays in `[u_min, u_max]` and the integral in `[−i_max, i_max]` | `PID1 PID2` |
+| AS2 | the numeric autoscaler `compute(clamp(⌈current·metric / target⌉))` agrees with the ranking autoscaler | `AS2` |
 | CA1 | the LRU cache (eviction decision plus access events) evicts exactly what a recency-ordered list evicts | `CA1` |
 | CA2 | the LFU cache (ties by least recent access; count reset on eviction) evicts exactly what a count-and-recency table evicts | `CA2` |
 
@@ -133,6 +137,7 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 | C5 | packings with equal membership and use are the same decision | the order is part of the proposal: `C, B` vs `B, C` | `C5` |
 | C6 | `rank >>> take 1` before packing ≡ packing | truncation drops C, which would have fit | `C6` |
 | C7 | `if_ c P P ≡ P` always | the condition is evaluated even when both branches agree, and can fail | `C7` |
+| C8 | `p >>> compute e ≡ compute e` always | `compute` ignores its input, but `p` still runs, and its error is reported | `C8` |
 
 ## Rewrites
 

@@ -165,6 +165,21 @@ LRU: decide: rank(last_access asc) >> take(1); transition: unchanged; on event: 
   evictions: a a a b c d(-a) b e(-c) a(-d) c(-b)
 LFU: decide: rank(count asc, last_access asc) >> take(1); transition: count[selected] := 0; on event: count[selected] := (count + 1); last_access[selected] := now
   evictions: a a a b c d(-b) b(-c) e(-d) a c(-b)
+
+PID controller (numeric decision), closed loop
+==============================================
+decide: compute(max(0, min(400, floor((((kp_milli * (setpoint - measurement)) + (ki_milli * max(-1000, min(1000, (integral + ((setpoint - measurement) * dt)))))) + floor((kd_milli * ((setpoint - measurement) - prev_error)) / dt)) / 1000)))); transition: integral := max(-1000, min(1000, (integral + ((setpoint - measurement) * dt)))); prev_error := (setpoint - measurement)
+  tick  0: level  20, output 216, integral   80
+  tick  3: level  71, output  91, integral  186
+  tick  6: level  80, output  89, integral  253
+  tick  9: level  84, output  92, integral  305
+  tick 12: level  87, output  94, integral  347
+  tick 15: level  90, output  95, integral  380
+  tick 18: level  92, output  96, integral  406
+  tick 21: level  93, output  99, integral  428
+  tick 24: level  95, output  98, integral  445
+  tick 27: level  96, output  99, integral  458
+  tick 30: level  97, output  99, integral  469
 ```
 
 ```sh
@@ -173,13 +188,13 @@ dune exec bench/bench.exe   # timings vary by machine
 
 ```text
        n  rank+take ms      reads       best ms      reads  same decision
-    1000          0.48       2000          0.17       2000  true
-   10000          6.46      20000          0.56      20000  true
-  100000         95.85     200000          8.23     200000  true
- 1000000       1320.63    2000000         67.79    2000000  true
+    1000          0.43       2000          0.17       2000  true
+   10000          5.58      20000          0.41      20000  true
+  100000         70.99     200000          6.44     200000  true
+ 1000000       1087.98    2000000         41.75    2000000  true
 
        n       filter ms  filter traced ms
-    1000            0.05            0.04
-   10000            2.14            2.64
-  100000            5.69           24.40
+    1000            0.09            0.09
+   10000            1.63            1.33
+  100000            7.66           18.34
 ```

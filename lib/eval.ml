@@ -25,6 +25,7 @@ type step =
   | Branched of { condition : string; taken : bool }
   | Guarded of { guard : string; violations : string list }
   | Rejected_by of { reason : string }
+  | Computed of { expr : string; value : int64 }
 
 (* Evaluate one candidate's rank keys, left to right, stopping at the first
    error. *)
@@ -169,6 +170,10 @@ let rec go : type s a b.
   | Reject reason ->
       emit (fun () -> Rejected_by { reason });
       Ok (Verdict.Rejected { reason; violations = [] })
+  | Compute e ->
+      Expr.eval_ctx snap e
+      |> emit_on_ok emit (fun value ->
+          Computed { expr = Expr.to_string e; value })
 
 let run checked snap input =
   go (fun _ -> ()) (Check.policy_of checked) snap input
@@ -213,6 +218,7 @@ let step_to_string = function
       Printf.sprintf "%s: rejected (violations: %s)" guard
         (String.concat ", " violations)
   | Rejected_by { reason } -> Printf.sprintf "reject: %s" reason
+  | Computed { expr; value } -> Printf.sprintf "compute(%s): %Ld" expr value
   | Packed { cost; budget; decisions; used; remaining } ->
       let decision (id, d) =
         match d with

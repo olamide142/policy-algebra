@@ -33,6 +33,7 @@ type ('s, 'a, 'b) t =
       -> ('s, 'c Selection.t, 'c Selection.t Verdict.t) t
   | Accept : ('s, 'a, 'a Verdict.t) t
   | Reject : string -> ('s, 'a, 'b Verdict.t) t
+  | Compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
 
 let id = Id
 let then_ p q = Then (p, q)
@@ -59,3 +60,4 @@ let partition p = Both (Filter p, Filter (Expr.not_ p))
 let guard p = Guard p
 let accept = Accept
 let reject reason = Reject reason
+let compute e = Compute e

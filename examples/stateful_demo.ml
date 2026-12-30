@@ -167,3 +167,40 @@ let () =
                   (fun k -> function None -> k | Some e -> k ^ "(-" ^ e ^ ")")
                   accesses evictions)))
     [ ("LRU", Cache.lru); ("LFU", Cache.lfu) ]
+
+module Pid = Policy_algebra_examples.Pid
+
+let () =
+  print_newline ();
+  print_endline "PID controller (numeric decision), closed loop";
+  print_endline "==============================================";
+  let policy = Pid.policy ~u_min:0L ~u_max:400L ~i_max:1000L in
+  Printf.printf "%s\n" (Stateful.to_string policy);
+  let checked =
+    match Stateful.check policy with Ok c -> c | Error e -> fail e
+  in
+  (* Plant (outside the algebra): level moves a fifth of the way toward the
+     applied power each tick. *)
+  let rec loop t level memory =
+    if t <= 30 then
+      let s =
+        {
+          Pid.setpoint = 100L;
+          measurement = level;
+          dt = 1L;
+          kp = 2000L;
+          ki = 200L;
+          kd = 500L;
+        }
+      in
+      match Stateful.step checked ~memory s Pid.no_candidates with
+      | Error e -> Printf.printf "  error: %s\n" (Error.to_string e)
+      | Ok (u, memory) ->
+          if t mod 3 = 0 then
+            Printf.printf "  tick %2d: level %3Ld, output %3Ld, integral %4Ld\n"
+              t level u memory.Pid.integral;
+          loop (t + 1)
+            (Int64.add level (Int64.div (Int64.sub u level) 5L))
+            memory
+  in
+  loop 0 20L Pid.empty
