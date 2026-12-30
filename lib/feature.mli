@@ -57,6 +57,12 @@ val snapshot :
   ('s -> 'a option) ->
   ('s, 'a) snapshot
 
+val contramap : ('t -> 's) -> ('s, 'c, 'a) t -> ('t, 'c, 'a) t
+(** [contramap f k] reads [k] from a larger context ['t], through [f]. The
+    identity and metadata are unchanged: it is the same feature. Used to read
+    domain features from a stateful policy's environment. *)
+
+val contramap_snapshot : ('t -> 's) -> ('s, 'a) snapshot -> ('t, 'a) snapshot
 val id : ('s, 'c, 'a) t -> Id.t
 val name : ('s, 'c, 'a) t -> string
 val measure : ('s, 'c, 'a) t -> Value.Measure.t

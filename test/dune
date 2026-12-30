@@ -19,16 +19,21 @@
   %{cmi:../lib/candidate_set}
   %{cmi:../lib/check}
   %{cmi:../lib/error}
+  %{cmi:../lib/env}
   %{cmi:../lib/eval}
   %{cmi:../lib/expr}
   %{cmi:../lib/feature}
   %{cmi:../lib/inspect}
+  %{cmi:../lib/memory}
   %{cmi:../lib/named}
+  %{cmi:../lib/outcome}
   %{cmi:../lib/policy}
   %{cmi:../lib/proposal}
   %{cmi:../lib/ranked}
   %{cmi:../lib/rewrite}
   %{cmi:../lib/selection}
+  %{cmi:../lib/stateful}
+  %{cmi:../lib/transition}
   %{cmi:../lib/value}
   %{cmi:../lib/verdict}
   compile_fail/run.sh

@@ -76,6 +76,22 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 **G1.** By the definition of `Guard`: it reads the selection and never rebuilds it.
 
+## Stateful laws
+
+| # | Law | Test |
+|---|---|---|
+| ST1 | `simulate` is deterministic: equal inputs give equal histories | `ST1` |
+| ST2 | `all ts` gives the same memory for every order of `ts`; in particular `all [a := b; b := a]` swaps | `ST2`, `swap is simultaneous` |
+| ST3 | round robin over a fixed set of `n` workers, with strictly increasing `now`, serves each exactly once in every `n` consecutive steps | `ST3` |
+| ST4 | the GCRA limiter agrees with an independent implementation, and accepted times satisfy `aⱼ − aᵢ ≥ (j − i − (B − 1))·T` | `ST4` |
+| ST5 | a rejected request leaves the limiter's memory unchanged | `ST5` |
+
+**ST2.** By the two-phase semantics: right-hand sides are evaluated against the same pre-step memory, so their values do not depend on order. Writes go to distinct cells (otherwise the step fails whatever the order), and writes to distinct cells commute.
+
+**ST3.** Invariant: after `k` steps, the `last_served` entries of the workers form a set of distinct ticks, and unserved workers read −1. The worker chosen at step `t` is the one with the smallest entry, which becomes `t`, the largest. So the workers are served in a fixed cyclic order: the order of first service is `seq` order, and each later choice is the worker served `n` steps earlier.
+
+**ST4.** Let `tatₖ` be the value after the `k`-th acceptance. Each acceptance at `aₖ` sets `tatₖ = max(tatₖ₋₁, aₖ) + T ≥ tatₖ₋₁ + T`, so `tatⱼ ≥ tatᵢ + (j − i)·T`. Acceptance at `aⱼ` requires `tatⱼ₋₁ ≤ aⱼ + τ`, and `tatᵢ ≥ aᵢ + T`. Hence `aⱼ ≥ tatⱼ₋₁ − τ ≥ aᵢ + (j − i)·T − τ`, and with `τ = (B − 1)·T` this is the bound.
+
 ## Non-laws (counterexamples)
 
 | # | Plausible but wrong | Why | Test |
@@ -94,4 +110,4 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 ## Typing (README §10.3)
 
-`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, and building a raw private constructor. A positive control in the same directory must compile.
+`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, a register write that reads a candidate feature, and building a raw private constructor. A positive control in the same directory must compile.

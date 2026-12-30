@@ -100,13 +100,42 @@ Rank FIFO ascending >> Greedy_pack(cost, capacity)   J2, J3; used 5, remaining 0
 ```
 
 ```sh
+dune exec examples/stateful_demo.exe
+```
+
+```text
+Round robin (least recently served)
+===================================
+decide: rank(last_served asc, seq asc) >> take(1); transition: last_served[selected] := now
+  tick 0: w1
+  tick 1: w2
+  tick 2: w3
+  tick 3: w1
+  tick 4: w2
+  tick 5: w3
+  tick 6: w1
+
+Rate limiter (GCRA, interval 2 ticks, burst 3)
+==============================================
+decide: if(tat <= (now + 4), rank(seq asc) >> take(1) >> accept, reject("rate limited")); transition: when accepted: tat := (max(tat, now) + 2)
+  tick 0 r1: accepted                     tat after = 2
+  tick 0 r2: accepted                     tat after = 4
+  tick 0 r3: accepted                     tat after = 6
+  tick 0 r4: rejected (rate limited)      tat after = 6
+  tick 1 r5: rejected (rate limited)      tat after = 6
+  tick 2 r6: accepted                     tat after = 8
+  tick 6 r7: accepted                     tat after = 10
+  tick 6 r8: accepted                     tat after = 12
+```
+
+```sh
 dune exec bench/bench.exe   # timings vary by machine
 ```
 
 ```text
        n  rank+take ms      reads       best ms      reads  same decision
-    1000          0.61       2000          0.21       2000  true
-   10000          6.58      20000          0.43      20000  true
-  100000         82.09     200000          8.52     200000  true
- 1000000       1273.89    2000000         48.68    2000000  true
+    1000          0.47       2000          0.17       2000  true
+   10000          7.27      20000          0.43      20000  true
+  100000         95.71     200000         10.79     200000  true
+ 1000000       1347.35    2000000         43.56    2000000  true
 ```

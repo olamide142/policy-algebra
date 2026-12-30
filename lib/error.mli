@@ -28,6 +28,11 @@ type t =
   | Stale_snapshot of { proposed : int64; current : int64 }
       (** A proposal was made against an older snapshot version than the current
           authoritative one. *)
+  | Conflicting_write of { cell : string }
+      (** One memory cell was written twice in one transition step. *)
+  | Outcome_read_in_decision of { feature : string }
+      (** A stateful policy's decision reads an outcome feature, which exists
+          only after the decision. *)
 
 val equal : t -> t -> bool
 val to_string : t -> string

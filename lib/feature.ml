@@ -42,6 +42,8 @@ let candidate ~namespace ~name ~ty ~measure get =
 let snapshot ~namespace ~name ~ty ~measure get =
   { sid = make_id ~namespace ~name ~scope:Snapshot ~ty ~measure; sget = get }
 
+let contramap f k = { id = k.id; get = (fun t c -> k.get (f t) c) }
+let contramap_snapshot f k = { sid = k.sid; sget = (fun t -> k.sget (f t)) }
 let id f = f.id
 let name f = f.id.name
 let measure f = f.id.measure

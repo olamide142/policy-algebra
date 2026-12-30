@@ -1,9 +1,14 @@
 (library
  (name policy_algebra_examples)
- (modules acceptance inference_requests work_allocation)
+ (modules
+  acceptance
+  inference_requests
+  work_allocation
+  round_robin
+  rate_limiter)
  (libraries policy_algebra))
 
 (executables
- (names inference_demo work_demo)
- (modules inference_demo work_demo)
+ (names inference_demo work_demo stateful_demo)
+ (modules inference_demo work_demo stateful_demo)
  (libraries policy_algebra policy_algebra_examples))

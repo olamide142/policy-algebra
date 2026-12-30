@@ -105,3 +105,6 @@ let policy p =
   | errs -> Error errs
 
 let policy_of c = c
+let expr = expr_errors
+let units = unit_errors
+let feature_conflicts = conflicts

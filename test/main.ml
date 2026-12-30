@@ -18,6 +18,8 @@ let () =
       ("laws", List.map (QCheck_alcotest.to_alcotest ~rand) Law_properties.all);
       ("counterexamples", Counterexamples.tests);
       ("operators", Operator_tests.tests);
+      ("stateful", Stateful_tests.unit_tests);
+      ("stateful properties", Stateful_tests.properties);
       ( "operator laws",
         List.map (QCheck_alcotest.to_alcotest ~rand) Operator_laws.all );
     ]

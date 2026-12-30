@@ -27,6 +27,16 @@ A policy is a value, built ahead of time and inspected or rewritten before it ru
 
 Building a policy evaluates nothing. Checking finds every structural problem. Evaluation is deterministic, reads features through declared getters, and returns a proposal; it never mutates or commits anything.
 
+A **stateful** policy (`Stateful`, [ADR 0006](adr/0006-stateful-policies.md)) wraps this pipeline. It is not a new kind of policy:
+
+```text
+ Env.before snapshot memory ──► decide (an ordinary Policy.t over Env.t) ──► decision
+                                                                               │ observe (Outcome.of_*)
+ Env.after env outcome ───────► Transition.apply ──► proposed next memory ◄────┘
+```
+
+`Stateful.step` returns `(decision, proposed memory)`; the caller decides whether to keep the memory. `Stateful.simulate` is the reference loop that always keeps it.
+
 ## 2. Module map
 
 ```mermaid
@@ -53,6 +63,16 @@ graph TD
   Policy --> Named
   Policy --> Rewrite
   Eval --> Proposal
+  Feature --> Memory
+  Selection --> Outcome
+  Allocation --> Outcome
+  Verdict --> Outcome
+  Memory --> Env
+  Outcome --> Env
+  Env --> Transition
+  Check --> Transition
+  Transition --> Stateful
+  Eval --> Stateful
 ```
 
 | Layer | Modules | Responsibility |
@@ -67,6 +87,7 @@ graph TD
 | Semantics | `Eval` | the reference interpreter and trace |
 | Boundary | `Proposal` | decisions stamped with snapshot version and read set; staleness check |
 | Library | `Named`, `Rewrite` | named policies; law-justified transformations |
+| State | `Memory`, `Outcome`, `Env`, `Transition`, `Stateful` | declared memory cells; decision summaries; the stateful environment and its features; symbolic transitions; step and reference simulator |
 
 Dependencies point one way. No core module imports an example, and nothing in `lib/` knows what a request, job, memory or money is.
 
@@ -107,6 +128,17 @@ The interfaces declare these types `private`. Other modules can pattern-match on
 ### 3.9 One interpreter, optional trace (`Eval`)
 `Eval.go` takes an `emit` callback. `run` passes a no-op and `run_traced` passes a collector local to that call. The decision logic is identical in both modes, and the trace is never part of the result that law tests compare.
 
+### 3.10 State as features over an environment (`Env`, `Memory`)
+The state layer adds no policy constructors. A stateful decision is an ordinary `Policy.t` whose snapshot type is `Env.t = { snapshot; memory; outcome }`:
+- **Domain features** are reused unchanged through `Feature.contramap` (`Env.lift`). They keep their identity, so read sets and conflict checks still see the same feature.
+- **Memory cells** (`Memory.register`, `Memory.table`) are named, unit-carrying accessors into the adapter's own memory type, like features. `Env.register` and `Env.table` expose them as features in the `memory` namespace. A table's default for a missing entry is part of its declaration.
+- **Outcome features** (`outcome` namespace) read the decision summary and return `None` while deciding. `Stateful.check` also rejects them in the decision statically (`Outcome_read_in_decision`), so phase confusion is reported before anything runs.
+
+Every law, rewrite and check of the stateless algebra therefore applies to the decision step unchanged.
+
+### 3.11 Simultaneous transitions (`Transition.apply`)
+`apply` first evaluates every applicable right-hand side against the pre-step environment, producing a list of pending writes (cell name plus a commit closure). Only then are the writes applied. So no right-hand side observes another's write, `all` is order-independent, a failing right-hand side leaves no partial write, and a cell written twice is detected by name (`Conflicting_write`). A register's value is a context expression, so a register write cannot depend on a candidate (`compile_fail/set_from_candidate.ml`); per-candidate writes use `set_each` on a table.
+
 ## 4. Where each invariant lives
 
 | Invariant | Enforced by | Checked by tests |
@@ -126,6 +158,11 @@ The interfaces declare these types `private`. Other modules can pattern-match on
 | `if_` evaluates its condition once, then one branch | `Eval.go` (`If` case) | `IF1`–`IF4`, `if_ trace` |
 | A guard never changes the selection | `Eval.go` (`Guard` case) | `G1` |
 | A proposal describes its own evaluation | `Proposal.t` is private | `proposal version and staleness` |
+| Transitions are simultaneous; a failed step writes nothing | `Transition.apply` (two phases) | `ST2`, `swap is simultaneous`, `failed transition writes nothing` |
+| One write per cell per step | `Transition.apply` | `conflicting write`, `exclusive branches share a cell` |
+| A decision never reads its own outcome | `Stateful.check`; outcome features are `None` while deciding | `decision may not read outcome` |
+| A register write is snapshot-only | `Transition.set` takes a context expression | `compile_fail/set_from_candidate.ml` |
+| Same inputs, same history | `Stateful.simulate` is pure | `ST1` |
 
 ## 5. Walkthrough: one evaluation
 
@@ -162,6 +199,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Primitive properties | `test/properties.ml` | README §12.2 properties 1–4, 7–13, 15, 16 against independent plain-OCaml references |
 | Laws | `test/law_properties.ml` | properties 5, 6, 14 and laws F1–F5, R1, B1; rewrites on random typed pipelines, including predicates that fail |
 | Operators | `test/operator_tests.ml`, `test/operator_laws.ml` | arithmetic, `if_`, product and partition, guards, proposals, named policies, rewrites inside branches |
+| State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
 | Typing | `test/compile_fail/` | ill-shaped policies must not compile; a positive control must. The rule in `test/dune` lists every library module's `.cmi` as a dependency, so add new modules there. |
 
@@ -177,17 +215,19 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 5a)
+## 9. Known limitations (after Phase 5b)
 
 - **Missing:**
-  - no state across evaluations: counters, history, cursors, timers (README track R3; the largest gap in [generality.md](generality.md));
-  - no multiplication, division or fixed-point arithmetic;
+  - no multiplication, division or fixed-point arithmetic (the next gap in [generality.md](generality.md));
+  - transitions are driven only by the decision's outcome; state updated by other events (cache accesses for LRU/LFU, delayed feedback) is missing;
   - one resource only;
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
   - guards are per-candidate only, with no aggregate guards such as "at least k selected";
-  - no serialization or portable IR.
+  - no explicit randomness;
+  - no serialization or portable IR; no memory schema versioning.
 - **Limited:**
   - units are checked by name equality only (no instant/duration distinction);
   - `Inspect.features` over-approximates the read set under short-circuiting and branches;
-  - `Proposal.validate` checks only the snapshot version.
-- **Assumed, not checked:** purity of adapter getters.
+  - `Proposal.validate` checks only the snapshot version; a proposal does not yet carry a stateful step's proposed memory;
+  - conflict detection in a transition is quadratic in the number of writes.
+- **Assumed, not checked:** purity of adapter getters and memory accessors; memory setters return a new value rather than mutating.

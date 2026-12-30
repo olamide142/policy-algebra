@@ -12,6 +12,8 @@ type t =
   | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
   | Overflow of { expr : string; candidate : string option }
   | Stale_snapshot of { proposed : int64; current : int64 }
+  | Conflicting_write of { cell : string }
+  | Outcome_read_in_decision of { feature : string }
 
 (* Structural equality is safe here: errors hold only strings, integers and
    feature metadata, never closures. *)
@@ -43,6 +45,12 @@ let to_string = function
       Printf.sprintf "integer overflow in %s for candidate %S" expr c
   | Overflow { expr; candidate = None } ->
       Printf.sprintf "integer overflow in %s" expr
+  | Conflicting_write { cell } ->
+      Printf.sprintf "memory cell %s written twice in one step" cell
+  | Outcome_read_in_decision { feature } ->
+      Printf.sprintf
+        "decision reads outcome feature %s, which exists only after deciding"
+        feature
   | Stale_snapshot { proposed; current } ->
       Printf.sprintf
         "stale proposal: made at snapshot version %Ld, current is %Ld" proposed

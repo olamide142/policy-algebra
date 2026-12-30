@@ -40,6 +40,27 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 ## Proposals
 `Proposal.make ~version P s x` evaluates the context expression `version` against `s`, then `P` (traced). It records the version, `P`'s printed form and read set, the decision and the trace. `Proposal.validate ~current_version` fails with `Stale_snapshot` unless the versions are equal.
 
+## Stateful policies
+A stateful policy is `(decide, observe, transition)`. One step, from snapshot `s`, candidates `X` and memory `m`:
+1. evaluate `decide` over `Env.before s m`, giving the decision `y` (an error stops the step);
+2. compute `o = observe y`; the summarizers give the selected candidates in decision order, and `accepted` (false only for a rejected verdict);
+3. evaluate `transition` over `Env.after (Env.before s m) o`, giving `m'` (an error stops the step);
+4. return `(y, m')`. Nothing is committed.
+
+**Reads.** Memory features read `m`, the memory before the step. A table entry missing for a candidate reads the table feature's declared default, or is `Missing_feature` if it has none. Outcome features are missing during step 1.
+
+**Transitions.**
+- `set r e`: evaluate the context expression `e`; write it to register `r`.
+- `set_each t e`: for each selected candidate `x`, in order, evaluate `e` at `x`; write it to `t[x]`.
+- `when_ c t`: evaluate the context condition `c`; if true, `t`, else nothing.
+- `all [t₁; …; tₙ]`: each `tᵢ` in order.
+
+Every right-hand side is evaluated against the same environment (pre-step memory and outcome), and the first error stops the step. Then, if any cell is written more than once, the step fails with `Conflicting_write` (the first repeated cell, in evaluation order). Otherwise all writes are applied. The result does not depend on the order of `all`'s elements.
+
+**Simulation.** `simulate ~init [(s₁, X₁); …]` runs the steps in order, each from the previous step's `m'`. It returns every `(yᵢ, mᵢ)`, or the index and error of the first failing step.
+
+**Check.** `Stateful.check` reports the decision's `Check` errors, transition unit and expression errors (a right-hand side's unit must equal its cell's; a literal adopts it), feature conflicts across decision and transition, and `Outcome_read_in_decision`.
+
 ## Observable output
 The decision value: the ordered IDs of a candidate set, ranking or selection; for an allocation, the ordered selected IDs plus `used` and `remaining`. Traces and error messages are diagnostics and are not part of the equivalence used by law tests.
 
