@@ -31,3 +31,20 @@ The reviewer advises against starting the processor or Rust backend until the ma
 | Laws did not say what they rest on | Ledger of enforced vs external assumptions; evidence levels | **Done** (ADR 0020; [stateful-semantics.md](stateful-semantics.md) §0, §7) |
 | Stateful input/output pipelines | Investigate without replacing composition | **Investigated** (ADR 0021, [pipelines.md](pipelines.md)); prototype with laws PL1–PL3 in tests only |
 | Portable serialization, compiler optimization, hardware lowering | Not before the semantic guarantees | **Deferred**, by decision (ADR 0020) |
+
+## Range analysis (Phase 7b, 2026-12-30)
+
+| Request | Status |
+|---|---|
+| Abstract interval domain with known, unknown and unreachable ranges | **Done** (`Interval`; unknown = the 64-bit range, `bot` = unreachable) |
+| Ranges through integer, rational and fixed-point expressions; contracts as assumptions | **Done** (`Analysis`, `of_registry`) |
+| Rounding, division by zero, signed boundaries, rational representability, intermediate failures | **Done** (exact `Wide` endpoints; I5; Q♯2; `mul_div` products) |
+| Branch-sensitive refinement | **Done** for filters, `if_`, `and_`/`or_`/`not_`, comparisons and Boolean features; not through rational comparisons (L5) |
+| Safe / unsafe / inconclusive; never safe by search | **Done** (proof for safe, checked witness for unsafe) |
+| Preserve runtime checks | **Done** (evaluator unchanged; `required_checks`) |
+| Soundness conditions, counterexamples | **Done** ([analysis.md](analysis.md) §2, §9; L1–L6) |
+| Tested against evaluation and an independent reference | **Done** (AN-S, AN-W, AN-P against `Expr.eval`/`Eval`; AN-B against the decimal oracle; 26 mutants caught) |
+| Minimum bit widths | **Done** (W1; PID 27 bits, DRF 41 bits) |
+| Inspectable, explainable | **Done** (`explain`, fact origins, `required_checks`) |
+| Specification for machine-checked proofs | **Done** ([analysis.md](analysis.md) §10); proposal in [proposals/formal-verification.md](proposals/formal-verification.md) |
+| No portable IR yet | **Held**, by decision |

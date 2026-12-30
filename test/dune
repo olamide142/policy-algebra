@@ -42,6 +42,8 @@
   %{cmi:../lib/transition}
   %{cmi:../lib/value}
   %{cmi:../lib/wide}
+  %{cmi:../lib/interval}
+  %{cmi:../lib/analysis}
   %{cmi:../lib/verdict}
   compile_fail/run.sh
   compile_fail/prelude.ml.inc

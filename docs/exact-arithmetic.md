@@ -50,6 +50,6 @@ Operands are evaluated left to right. The first error is the result, and a zero 
 **Mutation testing.** I introduced 21 single-point faults: carries, signs, rounding, reduction, sign normalization, comparison, min/max, the representation edge `2⁶³`, ranking direction, units, error classification, gcd, the division step, and the DRF key. Each was caught by at least one test. One was caught only after Q3 was strengthened to check `min` and `max` against the oracle.
 
 ## 3. What this does not establish
-- Overflow freedom for particular policies: there is no static analysis yet.
+- Overflow freedom for particular policies: that is the range analysis ([analysis.md](analysis.md), ADR 0023).
 - Correctness of the oracle: it is a second implementation, not a proof.
 - Performance: none is claimed.

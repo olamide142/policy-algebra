@@ -203,3 +203,25 @@ let to_string x =
     if x.neg then Buffer.add_char buf '-';
     List.iter (Buffer.add_char buf) (digits x.mag []);
     Buffer.contents buf
+
+let one = make false u_one
+let succ x = add x one
+let pred x = sub x one
+let min a b = if compare a b <= 0 then a else b
+let max a b = if compare a b >= 0 then a else b
+
+(* Number of significant bits of an unsigned word / magnitude. *)
+let bits64 w =
+  let rec go w n =
+    if w = 0L then n else go (Int64.shift_right_logical w 1) (n + 1)
+  in
+  go w 0
+
+let u_bit_length m = if m.hi <> 0L then 64 + bits64 m.hi else bits64 m.lo
+
+(* The smallest w >= 1 with -2^(w-1) <= x <= 2^(w-1) - 1: a non-negative x
+   needs its bit length plus a sign bit; a negative x needs the bit length
+   of |x| - 1 plus a sign bit (-2^(w-1) itself fits). *)
+let signed_width x =
+  if not x.neg then u_bit_length x.mag + 1
+  else u_bit_length (u_sub x.mag u_one) + 1

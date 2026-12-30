@@ -263,3 +263,18 @@ val eval : 's -> id:string -> 'c -> ('s, 'c, 'a) t -> ('a, Error.t) result
 
 val eval_ctx : 's -> ('s, 'a) ctx -> ('a, Error.t) result
 (** Evaluate a context expression against the snapshot alone. *)
+
+type ('s, 'c) lookup = {
+  field : 'a. ('s, 'c, 'a) Feature.t -> 'a option;
+  snapshot : 'a. ('s, 'a) Feature.snapshot -> 'a option;
+  scope_field : 'a. ('s, scope, 'a) Feature.t -> 'a option;
+}
+(** Where an evaluation reads feature values from. [None] is a missing value. *)
+
+val eval_with :
+  ('s, 'c) lookup -> id:string option -> ('s, 'c, 'a) t -> ('a, Error.t) result
+(** [eval_with look ~id e] evaluates [e] reading every feature through [look];
+    [id] is the candidate identity used in error reports and random draws.
+    {!eval} is [eval_with] over the features' getters, so both share one
+    semantics. The range analysis ({!Analysis}) uses it to check counterexamples
+    given as values of feature identities (ADR 0023). *)

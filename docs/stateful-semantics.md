@@ -222,7 +222,7 @@ Where each guarantee comes from. "Types" means OCaml rejects violations at compi
 | Decision does not read the outcome | | ✓ `Outcome_read_in_decision` | | | |
 | Reserved namespaces only for library features | | ✓ `Reserved_namespace` | | | |
 | Shared stream names across components | | ✓ `Shared_stream` | | | |
-| Overflow, division by zero, missing values | | | ✓ typed errors | | |
+| Overflow, division by zero, missing values | | ✓ optional: `Analysis` proves absence under contracts (ADR 0023) | ✓ typed errors, always | | |
 | Single write per cell in a simultaneous step | | | ✓ `Conflicting_write` | | |
 | **A1** lens laws; setters do not mutate | | | | ✓ `Audit.lenses` | ✓ |
 | **A2** classifications are true | default `Anything` / `Unknown_effects` is true for every getter; library features true by construction | | | | ✓ for `~purity:Pure` and `Feature.Unsafe` |

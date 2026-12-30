@@ -64,7 +64,7 @@ The first answer is returned, so results do not change (CT4).
 **Detection, not proof.** An audit observes one execution. A getter that reads a clock or a counter shows up when two consecutive calls differ. A getter that depends on hidden state that did not change between the two calls does not show up. Neither does one that is only wrong on inputs the run did not reach. A clean audit is evidence of purity, never a proof. The same holds for the lens audit, which checks the listed cells at one memory. Auditing doubles getter calls and uses a mutable log, so it is for tests and debugging, never production.
 
 ## 6. What contracts do not cover yet
-- **No proof of range-based facts.** Ranges are checked by audit but not used statically. An interval analysis over expressions could use them to prove that arithmetic cannot overflow (relevant to fixed-point work and compilation).
+- **Range-based facts.** Ranges are checked by audit and used statically by the range analysis (`Analysis.of_registry`, ADR 0023), which treats contracts as true (A4) and as independent of each other.
 - **Missingness by candidate:** for example, "missing only for batch jobs".
 - **Freshness of memory:** policy-local memory is current by construction, but authoritative state is not.
 - **Versioned contracts and migration.**

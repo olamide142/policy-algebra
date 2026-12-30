@@ -59,3 +59,15 @@ val div_round : rounding -> t -> t -> t
 
 val to_string : t -> string
 (** Decimal. *)
+
+val one : t
+val succ : t -> t
+val pred : t -> t
+val min : t -> t -> t
+val max : t -> t -> t
+
+val signed_width : t -> int
+(** The smallest [w >= 1] such that the value is representable in [w]-bit two's
+    complement: [-2{^(w-1)} <= x <= 2{^(w-1)} - 1]. [signed_width 0 = 1],
+    [signed_width (-1) = 1], [signed_width 1 = 2], and [signed_width] of
+    [min_int] is 64. Used by the bit-width analysis (ADR 0023). *)

@@ -352,21 +352,42 @@ let compute op x y =
    filter laws depend on this order (docs/algebra-laws.md, F3). A lifted
    context expression ([Ctx]) is evaluated with the [Scope] value, so its
    errors also report no candidate. *)
+(* How an evaluation reads features. [Expr.eval] reads them through their
+   getters; an analysis can read them from an assignment of values to
+   feature identities ([eval_with]), so that a counterexample is checked by
+   this same evaluator, not by a second model of it (ADR 0023). A context
+   expression reads candidate-free features through [scope_field]. *)
+type ('s, 'c) lookup = {
+  field : 'a. ('s, 'c, 'a) Feature.t -> 'a option;
+  snapshot : 'a. ('s, 'a) Feature.snapshot -> 'a option;
+  scope_field : 'a. ('s, scope, 'a) Feature.t -> 'a option;
+}
+
+let scope_lookup l =
+  { field = l.scope_field; snapshot = l.snapshot; scope_field = l.scope_field }
+
+let getters snap cand =
+  {
+    field = (fun f -> Feature.get f snap cand);
+    snapshot = (fun f -> Feature.get_snapshot f snap);
+    scope_field = (fun f -> Feature.get f snap Scope);
+  }
+
 let rec eval_in : type s c a.
-    s -> string option -> c -> (s, c, a) t -> (a, Error.t) result =
- fun snap candidate cand e ->
+    (s, c) lookup -> string option -> (s, c, a) t -> (a, Error.t) result =
+ fun look candidate e ->
   match e with
   | Int n -> Ok n
   | Bool b -> Ok b
   | Field f -> (
-      match Feature.get f snap cand with
+      match look.field f with
       | Some v -> Ok v
       | None ->
           Error
             (Error.Missing_feature
                { feature = Feature.Id.to_string (Feature.id f); candidate }))
   | Snapshot f -> (
-      match Feature.get_snapshot f snap with
+      match look.snapshot f with
       | Some v -> Ok v
       | None ->
           Error
@@ -375,12 +396,12 @@ let rec eval_in : type s c a.
                  feature = Feature.Id.to_string (Feature.snapshot_id f);
                  candidate = None;
                }))
-  | Ctx inner -> eval_in snap None Scope inner
+  | Ctx inner -> eval_in (scope_lookup look) None inner
   | Arith (op, a, b) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok x -> (
-          match eval_in snap candidate cand b with
+          match eval_in look candidate b with
           | Error err -> Error err
           | Ok y -> (
               match compute op x y with
@@ -391,30 +412,30 @@ let rec eval_in : type s c a.
               | Error `Overflow ->
                   Error (Error.Overflow { expr = to_string e; candidate }))))
   | Cmp (op, a, b) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok x -> (
-          match eval_in snap candidate cand b with
+          match eval_in look candidate b with
           | Error err -> Error err
           | Ok y -> Ok (compare_with op x y)))
   | And (a, b) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok false -> Ok false
-      | Ok true -> eval_in snap candidate cand b)
+      | Ok true -> eval_in look candidate b)
   | Or (a, b) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok true -> Ok true
-      | Ok false -> eval_in snap candidate cand b)
-  | Not a -> Result.map not (eval_in snap candidate cand a)
+      | Ok false -> eval_in look candidate b)
+  | Not a -> Result.map not (eval_in look candidate a)
   (* Seed first (a context expression), then the bound. The candidate's
      identity, if any, makes draws for different candidates independent. *)
   | Uniform { seed; stream; bound } -> (
-      match eval_in snap None Scope seed with
+      match eval_in (scope_lookup look) None seed with
       | Error err -> Error err
       | Ok s -> (
-          match eval_in snap candidate cand bound with
+          match eval_in look candidate bound with
           | Error err -> Error err
           | Ok b -> (
               match Value.uniform ~seed:s ~stream ~candidate ~bound:b with
@@ -423,13 +444,13 @@ let rec eval_in : type s c a.
                   Error
                     (Error.Invalid_bound
                        { expr = to_string e; candidate; bound = b }))))
-  | Of_int a -> Result.map Value.Q.of_int (eval_in snap candidate cand a)
-  | Round (r, a) -> Result.map (Value.Q.round r) (eval_in snap candidate cand a)
+  | Of_int a -> Result.map Value.Q.of_int (eval_in look candidate a)
+  | Round (r, a) -> Result.map (Value.Q.round r) (eval_in look candidate a)
   | Rat_arith (op, a, b) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok x -> (
-          match eval_in snap candidate cand b with
+          match eval_in look candidate b with
           | Error err -> Error err
           | Ok y -> (
               match compute_rat op x y with
@@ -440,21 +461,21 @@ let rec eval_in : type s c a.
               | Error `Overflow ->
                   Error (Error.Overflow { expr = to_string e; candidate }))))
   | Rat_cmp (op, a, b) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok x -> (
-          match eval_in snap candidate cand b with
+          match eval_in look candidate b with
           | Error err -> Error err
           | Ok y -> Ok (holds op (Value.Q.compare x y))))
   (* a, then b, then c; a zero divisor is reported before overflow. *)
   | Mul_div (r, a, b, c) -> (
-      match eval_in snap candidate cand a with
+      match eval_in look candidate a with
       | Error err -> Error err
       | Ok x -> (
-          match eval_in snap candidate cand b with
+          match eval_in look candidate b with
           | Error err -> Error err
           | Ok y -> (
-              match eval_in snap candidate cand c with
+              match eval_in look candidate c with
               | Error err -> Error err
               | Ok 0L ->
                   Error
@@ -466,5 +487,6 @@ let rec eval_in : type s c a.
                       Error (Error.Overflow { expr = to_string e; candidate })))
           ))
 
-let eval snap ~id cand e = eval_in snap (Some id) cand e
-let eval_ctx snap e = eval_in snap None Scope e
+let eval_with look ~id e = eval_in look id e
+let eval snap ~id cand e = eval_in (getters snap cand) (Some id) e
+let eval_ctx snap e = eval_in (getters snap Scope) None e

@@ -42,6 +42,10 @@ A **stateful** policy (`Stateful`, [ADR 0006](adr/0006-stateful-policies.md)) wr
 ```mermaid
 graph TD
   Wide --> Value
+  Wide --> Interval
+  Interval --> Analysis
+  Registry --> Analysis
+  Stateful --> Analysis
   Value --> Feature
   Value --> Error
   Feature --> Error
@@ -87,6 +91,7 @@ graph TD
 
 | Layer | Modules | Responsibility |
 |---|---|---|
+| Analysis | `Interval`, `Analysis` | the interval domain and the static range and arithmetic-safety analysis: verdicts, required checks, bit widths, memory invariants (ADR 0023) |
 | Values | `Value`, `Wide` | `int64`/`bool` type witnesses, the unit algebra (`Measure`), checked arithmetic, exact rationals (`Value.Q`) and `mul_div` over an exact 128-bit intermediate (`Wide`, ADR 0022) |
 | Observation | `Feature` | typed, named feature keys; getters supplied by adapters |
 | Errors | `Error` | the single typed error variant |
@@ -166,6 +171,9 @@ Analyses never infer anything from a name. A feature's classification (purity an
 ### 3.14 Exact rationals over a wide intermediate (`Wide`, `Value.Q`, `Expr.Rat`)
 Values stay 64-bit, and only intermediates are wide. `Wide` holds a sign and a 128-bit magnitude in two unsigned words. It is enough for a product of two 64-bit integers (magnitude ≤ 2¹²⁶) and for a sum of two such products. `Value.Q` keeps every rational in lowest terms with a positive denominator, so structural equality is numeric equality, and computes each result exactly before reducing it: it fails only when the *reduced* result does not fit. Rank keys are rationals; `Policy.asc e` wraps an integer as `e/1`, which preserves integer order exactly and prints unchanged, so no existing ranking or trace changed. Laws and evidence: [exact-arithmetic.md](exact-arithmetic.md).
 
+### 3.15 Analyses prove, searches only refute (`Analysis`)
+An analysis verdict is only as strong as its evidence. *Proven safe* comes only from the abstract interpretation: every reachable check is impossible. *Proven unsafe* comes only from a witness valuation that `Expr.eval_with` (the same evaluator as `Expr.eval`) confirms. Anything else is *inconclusive*, with every open check listed. The evaluator never consults an analysis and checks every operation; `required_checks` is the list a backend would have to keep. Facts carry their origin (contract, assumption, refinement) so `explain` can say why a range is what it is. Specification and proofs: [analysis.md](analysis.md).
+
 ## 4. Where each invariant lives
 
 | Invariant | Enforced by | Checked by tests |
@@ -183,6 +191,9 @@ Values stay 64-bit, and only intermediates are wide. `Wide` holds a sign and a 1
 | Context expressions read only the snapshot | `Expr.scope` is abstract | `compile_fail/candidate_in_condition.ml` |
 | Arithmetic never wraps or rounds silently | `Value.checked_add` / `checked_sub` / `checked_mul` / `floor_div` / `ceil_div` | `AR1`, `AR2`, `M1`, `D1`–`D3`; `multiplication edge cases` |
 | Rationals and `mul_div` are exact; only final results can overflow | `Wide`, `Value.Q`, `Value.mul_div` | `W1`, `W2`, `FX1`–`FX4`, `Q1`–`Q6` against a decimal oracle |
+| Range analysis is sound: results in range, no failure at an impossible check, safe never fails | `Interval`, `Analysis` | `AN-S`, `AN-P`, `AN17` |
+| Unsafe verdicts have real witnesses | `Analysis` search + `Expr.eval_with` | `AN-W` |
+| Reported widths hold every computed value | `Analysis` widths | `AN-B` (decimal oracle), `AN16` |
 | Rational rank keys follow the order of ℚ | `Value.Q.compare` in `Ranked` | `RK1`, `C17` |
 | Units are consistent, including derived units | `Check` with `Expr.measure` and `Measure.normalize` | `U1`, `derived units check`, `token bucket rate must be per tick` |
 | Untraced evaluation builds no trace data | `Eval` passes thunks to `emit` | `bench/bench.ml` (filter timings) |
@@ -254,6 +265,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Numeric decisions | `test/numeric_tests.ml` | `compute` (N1, C8, trace), transitions reading the output, PID against a reference (PID1, PID2), autoscaler agreement (AS2) |
 | Composition | `test/stateful_laws.ml` | transition laws T1–T8 and policy laws P1–P6 on random transitions with errors and conflicts; counterexamples C9–C11; randomness R1–R2 |
 | Multi-resource | `test/packing_tests.ml` | laws MR1–MR7 against a reference; counterexamples C12–C14; static and run-time errors; trace; node admission example |
+| Range analysis | `test/analysis_tests.ml` | soundness, witnesses, widths and refinement against concrete evaluation (AN-S, AN-W, AN-B, AN-P); verdicts AN1–AN19; limitations L1–L5 |
 | Exact arithmetic | `test/rational_tests.ml` | wide intermediates, `mul_div`, rationals against an independent decimal bignum oracle; rational keys; DRF (DRF1–DRF2) |
 | Hardening | `test/hardening_tests.ml` | identity collisions (H1–H4), dependency classification and blocked rewrites (H5–H9, C15), randomness (R3–R5) |
 | Pipelines (experimental) | `test/pipeline_sketch.ml` | typed stateful pipeline prototype, laws PL1–PL3 (ADR 0021) |
@@ -275,11 +287,11 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`, and rank keys through `Value.Q.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 7a)
+## 9. Known limitations (after Phase 7b)
 
 - **Missing:**
   - rationals are expression values only: there are no rational features, memory cells or decision outputs, and no fixed-point type with the scale in the type (ADR 0022);
-  - no static proof of overflow freedom (an interval analysis over contract ranges is the planned next step);
+  - the range analysis is non-relational and treats contracts as independent; relational invariants (DRF's usage) are not shown ([analysis.md](analysis.md) §9);
   - one event kind per policy, with no event payloads beyond the candidates involved and no delayed feedback tied to an earlier decision (ADR 0008);
   - multi-resource packing is greedy selection only: no optimization, no placement across many bins, no divisible resources ([multi-resource.md](multi-resource.md)); fair share is expressed as progressive filling (`examples/drf.ml`), not as a closed-form allocation;
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
