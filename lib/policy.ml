@@ -19,6 +19,7 @@ type (_, _) members =
   | Of_ranked : ('c Ranked.t, 'c) members
   | Of_selection : ('c Selection.t, 'c) members
   | Of_allocation : ('c Allocation.t, 'c) members
+  | Of_packing : ('c Packing.t, 'c) members
 
 (* An aggregate of the members (ADR 0010). [Min_or] and [Max_or] give
     their context expression for an empty collection. *)
@@ -27,6 +28,14 @@ type ('s, 'c) aggregate =
   | Sum of ('s, 'c, int64) Expr.t
   | Min_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
   | Max_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
+
+(* One resource of a multi-resource packing: its name, each candidate's
+   cost in it, and its budget (a context expression). *)
+type ('s, 'c) resource = {
+  resource : string;
+  demand : ('s, 'c, int64) Expr.t;
+  limit : ('s, int64) Expr.ctx;
+}
 
 type ('s, 'a, 'b) t =
   | Id : ('s, 'a, 'a) t
@@ -42,6 +51,7 @@ type ('s, 'a, 'b) t =
       budget : ('s, int64) Expr.ctx;
     }
       -> ('s, 'c Ranked.t, 'c Allocation.t) t
+  | Pack : ('s, 'c) resource list -> ('s, 'c Ranked.t, 'c Packing.t) t
   | If : ('s, bool) Expr.ctx * ('s, 'a, 'b) t * ('s, 'a, 'b) t -> ('s, 'a, 'b) t
   | Both : ('s, 'a, 'b) t * ('s, 'a, 'c) t -> ('s, 'a, 'b * 'c) t
   | Fst : ('s, 'a * 'b, 'a) t
@@ -72,6 +82,11 @@ let take k = Take k
 let first = Take 1
 let best keys = Best keys
 let greedy_pack ~cost ~budget = Greedy_pack { cost; budget }
+
+let resource name ~cost ~budget =
+  { resource = name; demand = cost; limit = budget }
+
+let pack rs = Pack rs
 let if_ c p q = If (c, p, q)
 let both p q = Both (p, q)
 let fst_ = Fst
@@ -113,6 +128,16 @@ let rec map_snapshot : type s u a b. (u -> s) -> (s, a, b) t -> (u, a, b) t =
   | Greedy_pack { cost; budget } ->
       Greedy_pack
         { cost = Expr.map_snapshot f cost; budget = Expr.map_snapshot f budget }
+  | Pack rs ->
+      Pack
+        (List.map
+           (fun r ->
+             {
+               resource = r.resource;
+               demand = Expr.map_snapshot f r.demand;
+               limit = Expr.map_snapshot f r.limit;
+             })
+           rs)
   | If (c, p, q) ->
       If (Expr.map_snapshot f c, map_snapshot f p, map_snapshot f q)
   | Both (p, q) -> Both (map_snapshot f p, map_snapshot f q)

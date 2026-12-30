@@ -48,6 +48,8 @@ graph TD
   Candidate_set --> Ranked
   Ranked --> Selection
   Ranked --> Allocation
+  Ranked --> Packing
+  Packing --> Policy
   Value --> Allocation
   Verdict --> Policy
   Feature --> Expr
@@ -86,7 +88,7 @@ graph TD
 | Observation | `Feature` | typed, named feature keys; getters supplied by adapters |
 | Errors | `Error` | the single typed error variant |
 | Outcomes | `Verdict` | `Accepted` / `Rejected` (with reason and violations) |
-| Collections | `Candidate_set`, `Ranked`, `Selection`, `Allocation` | abstract types that own their invariants and the algorithms that preserve them |
+| Collections | `Candidate_set`, `Ranked`, `Selection`, `Allocation`, `Packing` | abstract types that own their invariants and the algorithms that preserve them |
 | Syntax | `Expr`, `Policy` | private GADTs plus smart constructors |
 | Analysis | `Inspect`, `Check` | printing, read sets, validation |
 | Semantics | `Eval` | the reference interpreter and trace |
@@ -185,6 +187,7 @@ A contract is a record keyed by feature name; the registry is an ordered list of
 | Policies use only registered, consistent, deterministic features | `Registry.check_policy`, `Registry.validate` (optional) | `CT1`, `CT2`, `CT7` |
 | `Missing_feature` only for features that may be missing | contracts plus `Registry.partial` | `CT6` |
 | Getters are pure and in range; memory accessors are lenses (detected, not proved) | `Audit` (debug mode) | `CT4`, `CT5` |
+| Multi-resource feasibility `A·x ≤ b` | `Packing.pack` (componentwise invariant), `Packing.verify` | `MR1`, `MR4` |
 | Composed components draw independent randomness | `Compose.check` (`Shared_stream`) | `R1` |
 | An aggregate ranges over the right members and handles the empty case explicitly | `Policy.members` witness; `Min_or`/`Max_or` defaults | `AG1`, `compile_fail/count_wrong_members.ml` |
 | An aggregate guard never changes its input | `Eval.go` (`Require` case) | `AG3` |
@@ -233,6 +236,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Aggregates | `test/aggregate_tests.ml` | aggregates against references (AG1, AG2), aggregate guards (AG3), quorum (QU1), unit checks, allocations |
 | Numeric decisions | `test/numeric_tests.ml` | `compute` (N1, C8, trace), transitions reading the output, PID against a reference (PID1, PID2), autoscaler agreement (AS2) |
 | Composition | `test/stateful_laws.ml` | transition laws T1–T8 and policy laws P1–P6 on random transitions with errors and conflicts; counterexamples C9–C11; randomness R1–R2 |
+| Multi-resource | `test/packing_tests.ml` | laws MR1–MR7 against a reference; counterexamples C12–C14; static and run-time errors; trace; node admission example |
 | Contracts | `test/contract_tests.ml` | registry consistency, use checks, partiality, lineage, freshness, getter and lens audits, inference registry |
 | Events | `test/cache_tests.ml` | `react`, and LRU/LFU caches against reference caches (CA1, CA2) |
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
@@ -251,12 +255,12 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 6b)
+## 9. Known limitations (after Phase 6c)
 
 - **Missing:**
   - no fixed-point or rational type, and no exact `a × b / c` with a wide intermediate (ADR 0007);
   - one event kind per policy, with no event payloads beyond the candidates involved and no delayed feedback tied to an earlier decision (ADR 0008);
-  - one resource only;
+  - multi-resource packing is greedy selection only: no fair share, no optimization, no placement across many bins, no divisible resources ([multi-resource.md](multi-resource.md));
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
   - aggregates (count, sum, min, max; ADR 0010) are policy outputs and guards, not expressions, so a ranking cannot use a candidate's share of a total; there are no vector outputs (ADR 0009);
   - randomness is uniform integers from explicit seeds (ADR 0011); there is no semantics over distributions (exact action probabilities), and draws are not cryptographic;

@@ -19,13 +19,14 @@ type ('s, 'c) key = private {
 
 (** Which candidates of a collection an aggregate ranges over: every candidate
     of a set or ranking, the selected ones of a selection, the packed ones of an
-    allocation. The witness also tells the type checker the collection's
-    candidate type. *)
+    allocation or a multi-resource packing (in ranking order). The witness also
+    tells the type checker the collection's candidate type. *)
 type (_, _) members =
   | Of_set : ('c Candidate_set.t, 'c) members
   | Of_ranked : ('c Ranked.t, 'c) members
   | Of_selection : ('c Selection.t, 'c) members
   | Of_allocation : ('c Allocation.t, 'c) members
+  | Of_packing : ('c Packing.t, 'c) members
 
 (** An aggregate of the members (ADR 0010). [Min_or] and [Max_or] give their
     context expression for an empty collection. *)
@@ -34,6 +35,13 @@ type ('s, 'c) aggregate =
   | Sum of ('s, 'c, int64) Expr.t
   | Min_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
   | Max_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
+
+type ('s, 'c) resource = private {
+  resource : string;
+  demand : ('s, 'c, int64) Expr.t;  (** Each candidate's cost. *)
+  limit : ('s, int64) Expr.ctx;  (** The budget. *)
+}
+(** One resource of a multi-resource packing ({!pack}). *)
 
 type ('s, 'a, 'b) t = private
   | Id : ('s, 'a, 'a) t
@@ -49,6 +57,7 @@ type ('s, 'a, 'b) t = private
       budget : ('s, int64) Expr.ctx;
     }
       -> ('s, 'c Ranked.t, 'c Allocation.t) t
+  | Pack : ('s, 'c) resource list -> ('s, 'c Ranked.t, 'c Packing.t) t
   | If : ('s, bool) Expr.ctx * ('s, 'a, 'b) t * ('s, 'a, 'b) t -> ('s, 'a, 'b) t
   | Both : ('s, 'a, 'b) t * ('s, 'a, 'c) t -> ('s, 'a, 'b * 'c) t
   | Fst : ('s, 'a * 'b, 'a) t
@@ -98,6 +107,20 @@ val greedy_pack :
   ('s, 'c Ranked.t, 'c Allocation.t) t
 (** The budget is a context expression, evaluated once per evaluation. *)
 
+val resource :
+  string ->
+  cost:('s, 'c, int64) Expr.t ->
+  budget:('s, int64) Expr.ctx ->
+  ('s, 'c) resource
+
+val pack : ('s, 'c) resource list -> ('s, 'c Ranked.t, 'c Packing.t) t
+(** [pack [resource "cpu" ~cost ~budget; ...]]: multi-resource greedy packing
+    ({!Packing.pack}). Scans the ranking and accepts each candidate that fits
+    every resource. Each budget is evaluated once, in resource order; then each
+    candidate's costs, in resource order. A one-resource [pack] selects what
+    {!greedy_pack} selects. Resource names must be distinct and the list
+    nonempty ({!Check}). *)
+
 (** {1 Conditional} *)
 
 val if_ :
@@ -145,10 +168,10 @@ val compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
     decisions that are quantities rather than selections, such as a controller's
     output or a replica count. Its unit is the expression's. *)
 
-(** {1 Aggregates} (ADR 0010)
+(** {1 Aggregates}
 
-    Evaluated over the members in collection order, stopping at the first
-    error. [sum] is checked (overflow is {!Error.Overflow}). [count] is
+    ADR 0010. Evaluated over the members in collection order, stopping at the
+    first error. [sum] is checked (overflow is {!Error.Overflow}). [count] is
     unitless; the others have the expression's unit. *)
 
 val count : ('a, 'c) members -> ('s, 'a, int64) t

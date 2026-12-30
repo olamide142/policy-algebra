@@ -34,6 +34,8 @@ let () =
       ("composition counterexamples", Stateful_laws.unit_tests);
       ("composition laws", Stateful_laws.properties);
       ("contracts", Contract_tests.unit_tests);
+      ("multi-resource packing", Packing_tests.unit_tests);
+      ("multi-resource laws", Packing_tests.properties);
       ("contract properties", Contract_tests.properties);
       ("stateful properties", Stateful_tests.properties);
       ( "operator laws",

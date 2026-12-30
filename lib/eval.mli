@@ -28,6 +28,10 @@ type step =
       used : int64;
       remaining : int64;
     }
+  | Packed_vector of {
+      resources : Packing.resource list;
+      decisions : (string * Packing.decision) list;
+    }  (** A multi-resource {!Policy.pack}. *)
   | Branched of { condition : string; taken : bool }
       (** [taken] is the value of the condition: [true] ran the first branch. *)
   | Guarded of { guard : string; violations : string list }

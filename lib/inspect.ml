@@ -12,6 +12,7 @@ let members_name : type a c. (a, c) Policy.members -> string = function
   | Of_ranked -> "ranked"
   | Of_selection -> "selected"
   | Of_allocation -> "packed"
+  | Of_packing -> "packed"
 
 let aggregate_to_string : type a c s.
     (a, c) Policy.members -> (s, c) Policy.aggregate -> string =
@@ -53,6 +54,16 @@ let rec stages : type s a b. (s, a, b) Policy.t -> string list = function
         Printf.sprintf "greedy_pack(cost=%s, budget=%s)" (Expr.to_string cost)
           (Expr.to_string budget);
       ]
+  | Pack rs ->
+      [
+        Printf.sprintf "pack(%s)"
+          (String.concat ", "
+             (List.map
+                (fun (r : _ Policy.resource) ->
+                  Printf.sprintf "%s: cost=%s, budget=%s" r.resource
+                    (Expr.to_string r.demand) (Expr.to_string r.limit))
+                rs));
+      ]
   | If (c, p, q) ->
       [
         Printf.sprintf "if(%s, %s, %s)" (Expr.to_string c) (to_string p)
@@ -87,6 +98,11 @@ let rec feature_uses : type s a b. (s, a, b) Policy.t -> Feature.Id.t list =
   | Best keys ->
       List.concat_map (fun (k : _ Policy.key) -> Expr.features k.expr) keys
   | Greedy_pack { cost; budget } -> Expr.features cost @ Expr.features budget
+  | Pack rs ->
+      List.concat_map
+        (fun (r : _ Policy.resource) ->
+          Expr.features r.demand @ Expr.features r.limit)
+        rs
   | If (c, p, q) -> Expr.features c @ feature_uses p @ feature_uses q
   | Both (p, q) -> feature_uses p @ feature_uses q
   | Fst | Snd | Accept | Reject _ -> []
@@ -120,6 +136,11 @@ let rec streams : type s a b. (s, a, b) Policy.t -> string list = function
   | Best keys ->
       List.concat_map (fun (k : _ Policy.key) -> Expr.streams k.expr) keys
   | Greedy_pack { cost; budget } -> Expr.streams cost @ Expr.streams budget
+  | Pack rs ->
+      List.concat_map
+        (fun (r : _ Policy.resource) ->
+          Expr.streams r.demand @ Expr.streams r.limit)
+        rs
   | If (c, p, q) -> Expr.streams c @ streams p @ streams q
   | Aggregate (_, agg) -> aggregate_streams agg
   | Require (_, agg, _, k) -> aggregate_streams agg @ Expr.streams k

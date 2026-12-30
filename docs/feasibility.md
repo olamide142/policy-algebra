@@ -6,6 +6,7 @@ For input candidates `C`, selected `A`, a mandatory per-candidate predicate `f`,
 - **Subset**: `A ⊆ C`, with distinct identities. This holds for every `Selection` and `Allocation`, by construction: they are subsequences of their input (properties 1–2, 13).
 - **Candidate feasibility**: `∀ a ∈ A. f(s, a) = true`. Guaranteed when `f` is applied with `filter` **before** selection. Applying it after selection is a different policy (counterexample C1).
 - **Joint feasibility (one resource)**: `Σ_{a∈A} c(s, a) ≤ B(s)`. Guaranteed by `greedy_pack` and checked by `Allocation.verify`.
+- **Joint feasibility (several resources)**: `Σ_{a∈A} c_r(s, a) ≤ B_r(s)` for every resource `r`. Guaranteed by `pack` and checked by `Packing.verify` ([multi-resource.md](multi-resource.md)).
 - **Not guaranteed**: temporal feasibility (whether a proposal is still valid when committed; that needs runtime revalidation against authoritative state, README §7.6), and optimality (greedy packing is a heuristic).
 
 ## Greedy packing invariant
@@ -18,7 +19,7 @@ By induction, `0 ≤ rᵢ₊₁ ≤ rᵢ ≤ B`. With `remaining = rₙ` and `us
 
 **Proof.** `Σ usedᵢ ≤ Σ bᵢ ≤ B`, term by term. ∎
 
-**Conditions.** The claim is about accounting only. It needs a single resource, shares that are fixed before evaluation, and sums computed with checked arithmetic: `Value.checked_add` treats overflow as a failure, not wraparound. It says nothing about overlapping resources, shares that change between evaluations, or two policies selecting the same candidate. Those are later research (README §8.4).
+**Conditions.** The claim is about accounting only. It is stated for one resource; it holds per resource for vector budgets ([multi-resource.md](multi-resource.md) §3). It needs shares that are fixed before evaluation, and sums computed with checked arithmetic: `Value.checked_add` treats overflow as a failure, not wraparound. It says nothing about overlapping resources, shares that change between evaluations, or two policies selecting the same candidate. Those are later research (README §8.4).
 
 **Expressing shares in the algebra.** Since Phase 5a a share can be a context expression, such as `Expr.(sub capacity reserve)` or `Expr.(min_ capacity limit)`, evaluated once from the snapshot. Subtraction is checked, so a share computation that overflows is an error rather than a wrapped budget.
 

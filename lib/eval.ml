@@ -22,6 +22,10 @@ type step =
       used : int64;
       remaining : int64;
     }
+  | Packed_vector of {
+      resources : Packing.resource list;
+      decisions : (string * Packing.decision) list;
+    }
   | Branched of { condition : string; taken : bool }
   | Guarded of { guard : string; violations : string list }
   | Rejected_by of { reason : string }
@@ -69,6 +73,7 @@ let members : type a c. (a, c) Policy.members -> a -> c Candidate_set.entry list
   | Of_ranked -> Ranked.entries
   | Of_selection -> Selection.entries
   | Of_allocation -> Allocation.selected
+  | Of_packing -> Packing.selected
 
 (* Fold an aggregate over the members in order, stopping at the first
    error. A sum is checked; its overflow names the candidate whose term
@@ -186,6 +191,38 @@ let rec go : type s a b.
                   used = Allocation.used a;
                   remaining = Allocation.remaining a;
                 }))
+  (* Budgets first, in resource order, from the snapshot alone; then the
+     scan, which evaluates each candidate's costs in resource order. *)
+  | Pack rs -> (
+      let budgets =
+        List.fold_left
+          (fun acc (r : _ Policy.resource) ->
+            Result.bind acc (fun acc ->
+                Result.map
+                  (fun b -> (r.resource, b) :: acc)
+                  (Expr.eval_ctx snap r.limit)))
+          (Ok []) rs
+      in
+      match budgets with
+      | Error err -> Error err
+      | Ok budgets ->
+          let costs (e : _ Candidate_set.entry) =
+            List.fold_left
+              (fun acc (r : _ Policy.resource) ->
+                Result.bind acc (fun acc ->
+                    Result.map
+                      (fun c -> c :: acc)
+                      (Expr.eval snap ~id:e.id e.value r.demand)))
+              (Ok []) rs
+            |> Result.map List.rev
+          in
+          Packing.pack ~budgets:(List.rev budgets) ~costs input
+          |> emit_on_ok emit (fun a ->
+              Packed_vector
+                {
+                  resources = Packing.resources a;
+                  decisions = Packing.decisions a;
+                }))
   | If (c, p, q) -> (
       match Expr.eval_ctx snap c with
       | Error err -> Error err
@@ -301,6 +338,30 @@ let step_to_string = function
   | Required { requirement; value; holds } ->
       Printf.sprintf "%s: %Ld, %s" requirement value
         (if holds then "accepted" else "rejected")
+  | Packed_vector { resources; decisions } ->
+      let costs cs =
+        String.concat ", "
+          (List.map2
+             (fun (r : Packing.resource) c -> Printf.sprintf "%s %Ld" r.name c)
+             resources cs)
+      in
+      let decision (id, d) =
+        match d with
+        | Packing.Selected { costs = cs } ->
+            Printf.sprintf "%s selected (%s)" id (costs cs)
+        | Skipped { costs = cs; blocking } ->
+            Printf.sprintf "%s skipped (%s; blocked by %s)" id (costs cs)
+              (String.concat ", " blocking)
+      in
+      Printf.sprintf "pack(%s): %s"
+        (String.concat "; "
+           (List.map
+              (fun (r : Packing.resource) ->
+                Printf.sprintf "%s used %Ld of %Ld" r.name r.used r.budget)
+              resources))
+        (match decisions with
+        | [] -> "(no candidates)"
+        | _ -> String.concat "; " (List.map decision decisions))
   | Packed { cost; budget; decisions; used; remaining } ->
       let decision (id, d) =
         match d with

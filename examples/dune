@@ -12,7 +12,8 @@
   cache
   pid
   quorum
-  bandit)
+  bandit
+  node_admission)
  (libraries policy_algebra))
 
 (executables

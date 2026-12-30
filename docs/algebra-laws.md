@@ -104,6 +104,10 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 **AS1.** For `r` in `[lo, hi]`, `shortfall(r) = max(0, D − r·T)` with `D = current·metric`. If `r* = ⌈D / T⌉ ≤ hi`, every `r ≥ max(lo, r*)` has shortfall 0. Every smaller `r` has positive shortfall. The tie-break by ascending `r` then selects `max(lo, r*)`. If `r* > hi`, all shortfalls are positive and decreasing in `r`, so `hi` is selected.
 
+## Multi-resource laws
+
+Laws MR1–MR7 of vector packing and counterexamples C12–C14 (not monotone in the constraint set, not optimal, not scalarizable), with proofs, are in [multi-resource.md](multi-resource.md).
+
 ## Stateful laws
 
 Composition laws for stateful policies (T1–T8, P1–P6, counterexamples C9–C11, randomness R1–R2), with proofs, are in [stateful-semantics.md](stateful-semantics.md). The laws below concern individual examples.

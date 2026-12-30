@@ -100,6 +100,34 @@ let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
           (Expr.measure budget)
       @ expr_errors ~node:"greedy_pack" cost
       @ expr_errors ~node:"greedy_pack" budget
+  | Pack rs ->
+      let names = List.map (fun (r : _ Policy.resource) -> r.resource) rs in
+      let invalid reason =
+        [ Error.Invalid_parameter { node = "pack"; reason } ]
+      in
+      (if rs = [] then invalid "at least one resource is required" else [])
+      @ (if
+           List.length (List.sort_uniq String.compare names)
+           <> List.length names
+         then invalid "resource names must be distinct"
+         else [])
+      @ List.concat_map
+          (fun (r : _ Policy.resource) ->
+            let node = "pack " ^ r.resource in
+            (match r.limit with
+              | Expr.Int n when Int64.compare n 0L < 0 ->
+                  [
+                    Error.Invalid_parameter
+                      {
+                        node;
+                        reason =
+                          Printf.sprintf "budget must be nonnegative, got %Ld" n;
+                      };
+                  ]
+              | _ -> [])
+            @ unit_errors ~node (Expr.measure r.demand) (Expr.measure r.limit)
+            @ expr_errors ~node r.demand @ expr_errors ~node r.limit)
+          rs
   | If (c, p, q) -> expr_errors ~node:"if" c @ node_errors p @ node_errors q
   | Both (p, q) -> node_errors p @ node_errors q
   | Guard e -> expr_errors ~node:"guard" e

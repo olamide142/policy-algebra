@@ -19,7 +19,7 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | LRU | E (stateful) | decide `rank [asc last_access] >>> take 1`; on access event `last_access := now` (`examples/cache.ml`, law CA1) |
 | LFU | E (stateful) | decide `rank [asc count; asc last_access] >>> take 1`, reset the evicted entry's count; on access event `count := count + 1; last_access := now` (law CA2) |
 | Best fit | E | `filter (capacity >= demand) >>> rank [asc (capacity - demand)] >>> take 1` (`Named.best_fit`) |
-| Fair share | N | max-min or weighted fairness: iterative, multi-resource allocation |
+| Fair share | N | max-min or weighted fairness (e.g. DRF): progressive filling across users, accumulated per-user state, exact ratio comparison. The multi-resource feasibility step is expressible (`pack`, ADR 0014); the fairness is not. |
 | Rate limiting | E (stateful) | GCRA: `if_ (tat <= now + τ) (... >>> accept) (reject "rate limited")`; transition `when accepted: tat := max(tat, now) + T` (`examples/rate_limiter.ml`, laws ST4, ST5). Also as a token bucket with unit-checked refill `(now − last) × rate`, in tick × token/tick (`examples/token_bucket.ml`, laws TB1, TB2). |
 | Load balancing | E | `rank [asc load] >>> take 1` |
 | Consistent hashing (rendezvous) | E | `rank [desc hash] >>> take 1`, with `hash(key, node)` an adapter-declared deterministic feature |
@@ -37,7 +37,7 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Failover | D | `filter healthy >>> rank [desc priority] >>> take 1`; failure detection is a mechanism |
 | Retry with backoff | E (stateful) | gate on `now >= next_at` and an attempt limit; transition `next_at := now + delay; delay := min(cap, delay × 2)`, reset on reported success (`examples/retry_backoff.ml`, law RB1). Jitter needs randomness. |
 | Quorum selection | E | `filter available >>> rank [asc latency] >>> take k >>> require Of_selection Count Ge k` (`examples/quorum.ml`, law QU1) |
-| Replica placement | N | multi-resource and topology constraints |
+| Replica placement | N | whether one replica fits one node is expressible with `pack` over CPU, memory and so on (`examples/node_admission.ml`). Missing: assigning replicas to many nodes (an assignment output, not a selection) and topology constraints (anti-affinity, spreading). |
 
 ## Authorization (§15.6)
 
@@ -68,14 +68,14 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Learning and control | 3 | 0 | 4 | 7 |
 | **All** | **14** | **5** | **10** | **29** |
 
-19 of 29 benchmark policies have an expressible decision step, using 17 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
+19 of 29 benchmark policies have an expressible decision step, using 18 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
 
 **What is missing, by how many benchmark policies need it** (a policy can need several):
 
 | Missing capability | Policies |
 |---|---:|
 | Estimation or learning beyond sample means | 3 (congestion control, reinforcement learning, Bayesian) |
-| Multi-resource or iterative allocation | 3 |
+| Iterative or multi-bin allocation (fair share, placement); vector feasibility itself is now expressible (ADR 0014) | 3 |
 | Optimization (constrained, sequential or under uncertainty) | 2 (model predictive control, robust control) |
 | Four-valued decisions and combining operators | 2 |
 | History windows (aggregates over past steps) | 1 (autoscaling stabilization) |

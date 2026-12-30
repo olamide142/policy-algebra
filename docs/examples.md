@@ -110,7 +110,13 @@ Rank priority desc >> Greedy_pack(cost, capacity)    J3, J2; used 5, remaining 0
     rank(urgency desc) >> greedy_pack(cost=cost_credits, budget=credits_available)
 Rank FIFO ascending >> Greedy_pack(cost, capacity)   J2, J3; used 5, remaining 0
     rank(insertion_seq asc) >> greedy_pack(cost=cost_credits, budget=credits_available)
-```
+
+Node admission (cpu 4000 millicpu, memory 16384 MiB, 1 gpu)
+===========================================================
+rank(priority desc, seq asc) >> pack(cpu: cost=cpu_request, budget=cpu_free, memory: cost=mem_request, budget=mem_free, gpu: cost=gpu_request, budget=gpu_free)
+contracts: ok; sources: job_spec, node_monitor; may be missing: none
+rank(priority desc, seq asc): train, finetune, etl, report, backup
+pack(cpu used 4000 of 4000; memory used 16384 of 16384; gpu used 1 of 1): train selected (cpu 2000, memory 8192, gpu 1); finetune skipped (cpu 1000, memory 4096, gpu 1; blocked by gpu); etl selected (cpu 1500, memory 6144, gpu 0); report selected (cpu 500, memory 2048, gpu 0); backup skipped (cpu 500, memory 512, gpu 0; blocked by cpu, memory)```
 
 ```sh
 dune exec examples/stateful_demo.exe
