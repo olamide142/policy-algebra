@@ -94,7 +94,7 @@ val uniform :
   stream:string ->
   ('s, 'c, int64) t ->
   ('s, 'c, int64) t
-(** [uniform ~seed ~stream bound] is a uniform draw from [[0, bound)]
+(** [uniform ~seed ~stream bound] is a uniform draw from 0 (inclusive) to [bound] (exclusive)
     (ADR 0011): a pure function of the seed's value, the stream name, the
     candidate's identity (in a candidate expression) and the bound, specified
     by {!Value.uniform}. The seed is a context expression, so the caller

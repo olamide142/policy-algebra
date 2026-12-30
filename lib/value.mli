@@ -67,7 +67,7 @@ val uniform :
   candidate:string option ->
   bound:int64 ->
   int64 option
-(** [uniform ~seed ~stream ~candidate ~bound] is a draw from [[0, bound)],
+(** [uniform ~seed ~stream ~candidate ~bound] is a draw from 0 (inclusive) to [bound] (exclusive),
     a pure function of its arguments (ADR 0011). [None] iff [bound <= 0].
 
     Specification, so that other implementations can reproduce it bit for
