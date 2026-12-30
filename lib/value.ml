@@ -100,6 +100,50 @@ let floor_div a b =
       Some (Int64.pred q)
     else Some q
 
+(* Explicit randomness (see value.mli for the exact specification). Nothing
+   here has state: a draw is a hash of its inputs. *)
+let fnv1a s =
+  let h = ref 0xcbf29ce484222325L in
+  String.iter
+    (fun ch ->
+      h :=
+        Int64.mul (Int64.logxor !h (Int64.of_int (Char.code ch))) 0x100000001b3L)
+    s;
+  !h
+
+let splitmix64 z =
+  let z = Int64.add z 0x9E3779B97F4A7C15L in
+  let z =
+    Int64.mul
+      (Int64.logxor z (Int64.shift_right_logical z 30))
+      0xBF58476D1CE4E5B9L
+  in
+  let z =
+    Int64.mul
+      (Int64.logxor z (Int64.shift_right_logical z 27))
+      0x94D049BB133111EBL
+  in
+  Int64.logxor z (Int64.shift_right_logical z 31)
+
+let uniform ~seed ~stream ~candidate ~bound =
+  if Int64.compare bound 0L <= 0 then None
+  else
+    let c = match candidate with None -> 0L | Some id -> fnv1a ("c:" ^ id) in
+    let key =
+      splitmix64
+        (Int64.logxor (splitmix64 (Int64.logxor seed (fnv1a stream))) c)
+    in
+    (* t = 2^64 mod bound, computed as (2^64 - bound) mod bound in unsigned
+       arithmetic. Draws below t are rejected; each try succeeds with
+       probability above 1/2, so the loop ends after few draws. *)
+    let t = Int64.unsigned_rem (Int64.neg bound) bound in
+    let rec draw i =
+      let x = splitmix64 (Int64.add key i) in
+      if Int64.unsigned_compare x t >= 0 then Int64.unsigned_rem x bound
+      else draw (Int64.succ i)
+    in
+    Some (draw 0L)
+
 let ceil_div a b =
   if b = 0L || (a = Int64.min_int && b = -1L) then None
   else

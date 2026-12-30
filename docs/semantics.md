@@ -14,6 +14,7 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 - `Field f` → `get f s x`, or `Missing_feature(f, id x)` if absent.
 - `Snapshot f` → `get f s`, or `Missing_feature(f, none)`.
 - `Ctx e` → evaluate the context expression `e` against `s` alone. A context expression is an expression whose candidate type is the abstract `scope`, so it can read only snapshot features and literals. Its errors report no candidate.
+- `Uniform{seed; stream; bound}` → evaluate the context expression `seed`, then `bound`. If `bound ≤ 0`, the result is `Invalid_bound`; otherwise it is `Value.uniform ~seed ~stream ~candidate ~bound`, where `candidate` is the current candidate's ID, or none in a context expression. That is a fixed function specified in `value.mli`, uniform on `[0, bound)`.
 - `Arith(op, l, r)` → evaluate `l`, then `r`, then:
   - `Add`, `Sub`, `Mul`: the exact result, or `Overflow` if it is outside signed 64-bit range;
   - `Div_floor`: `⌊l / r⌋`; `Div_ceil`: `⌈l / r⌉`. If `r = 0`, `Division_by_zero`; `min_int / −1` is `Overflow`;

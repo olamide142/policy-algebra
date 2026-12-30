@@ -54,6 +54,34 @@ val floor_div : int64 -> int64 -> int64 option
 (** [floor_div a b] is [Some ⌊a / b⌋], rounding toward negative infinity. [None]
     if [b = 0] or the quotient overflows ([min_int / -1]). *)
 
+val fnv1a : string -> int64
+(** 64-bit FNV-1a hash of a string's bytes. *)
+
+val splitmix64 : int64 -> int64
+(** The SplitMix64 output for state [z]: the finalizer applied to
+    [z + 0x9E3779B97F4A7C15]. *)
+
+val uniform :
+  seed:int64 ->
+  stream:string ->
+  candidate:string option ->
+  bound:int64 ->
+  int64 option
+(** [uniform ~seed ~stream ~candidate ~bound] is a draw from [[0, bound)],
+    a pure function of its arguments (ADR 0011). [None] iff [bound <= 0].
+
+    Specification, so that other implementations can reproduce it bit for
+    bit (all arithmetic modulo 2{^64}):
+    - [h s] is 64-bit FNV-1a of the bytes of [s] (offset basis
+      [0xcbf29ce484222325], prime [0x100000001b3]);
+    - [mix z] is the SplitMix64 finalizer of [z + 0x9E3779B97F4A7C15];
+    - the key is [mix (mix (seed lxor h stream) lxor c)], with [c = 0] for
+      no candidate and [c = h ("c:" ^ id)] for candidate [id];
+    - draw [i] is [x_i = mix (key + i)], for [i = 0, 1, ...];
+    - with [t = 2{^64} mod bound], the result is [x_i mod bound] for the
+      first [i] with [x_i >= t] (unsigned). Rejecting [x_i < t] makes every
+      residue equally likely (no modulo bias). *)
+
 val ceil_div : int64 -> int64 -> int64 option
 (** [ceil_div a b] is [Some ⌈a / b⌉], rounding toward positive infinity. [None]
     under the same conditions as {!floor_div}. *)

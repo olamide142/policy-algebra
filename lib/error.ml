@@ -11,6 +11,7 @@ type t =
     }
   | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
   | Overflow of { expr : string; candidate : string option }
+  | Invalid_bound of { expr : string; candidate : string option; bound : int64 }
   | Division_by_zero of { expr : string; candidate : string option }
   | Stale_snapshot of { proposed : int64; current : int64 }
   | Conflicting_write of { cell : string }
@@ -46,6 +47,11 @@ let to_string = function
       Printf.sprintf "integer overflow in %s for candidate %S" expr c
   | Overflow { expr; candidate = None } ->
       Printf.sprintf "integer overflow in %s" expr
+  | Invalid_bound { expr; candidate; bound } ->
+      Printf.sprintf "random bound %Ld is not positive in %s%s" bound expr
+        (match candidate with
+        | Some c -> Printf.sprintf " for candidate %S" c
+        | None -> "")
   | Division_by_zero { expr; candidate = Some c } ->
       Printf.sprintf "division by zero in %s for candidate %S" expr c
   | Division_by_zero { expr; candidate = None } ->

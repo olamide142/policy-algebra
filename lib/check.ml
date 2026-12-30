@@ -38,6 +38,8 @@ let rec expr_errors : type s c a.
   | And (a, b) -> expr_errors ~node a @ expr_errors ~node b
   | Or (a, b) -> expr_errors ~node a @ expr_errors ~node b
   | Not a -> expr_errors ~node a
+  | Uniform { seed; bound; _ } ->
+      expr_errors ~node seed @ expr_errors ~node bound
 
 (* Collects every structural error in the policy rather than stopping at the
    first, so that a user sees all problems at once. *)

@@ -1,4 +1,4 @@
-# Generality benchmark: status after Phase 5f
+# Generality benchmark: status after Phase 5g
 
 The research question in README §1 and §15 is whether a small set of primitives can express a substantial range of decision policies. This file records, for each benchmark policy in README §15.4–15.7, whether the current algebra expresses it, which constructors it uses, and what is missing. Update it when the vocabulary changes.
 
@@ -7,7 +7,7 @@ The research question in README §1 and §15 is whether a small set of primitive
 - **D**: the *decision step* is expressible, but the policy also needs state, timers or a mechanism outside the algebra (for example maintaining access history).
 - **N**: not expressible; the missing capability is named.
 
-Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break), `take`/`best`, `greedy_pack`, `if_`, `both`/`fst_`/`snd_`, `guard`/`accept`/`reject`, `compute` (numeric decisions), `aggregate`/`require` (count, sum, min, max; aggregate guards); expressions with comparisons, logic and checked `add`/`sub`/`mul`/`div_floor`/`div_ceil`/`min`/`max` over a unit algebra; snapshot-scoped context expressions. State: memory registers and tables, read as features; transitions `set`, `set_each`, `when_`, `all`, driven by the decision's outcome or by events (`on_event`).
+Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break), `take`/`best`, `greedy_pack`, `if_`, `both`/`fst_`/`snd_`, `guard`/`accept`/`reject`, `compute` (numeric decisions), `aggregate`/`require` (count, sum, min, max; aggregate guards); expressions with comparisons, logic, seeded uniform draws (`uniform`) and checked `add`/`sub`/`mul`/`div_floor`/`div_ceil`/`min`/`max` over a unit algebra; snapshot-scoped context expressions. State: memory registers and tables, read as features; transitions `set`, `set_each`, `when_`, `all`, driven by the decision's outcome or by events (`on_event`).
 
 ## Resource management (§15.4)
 
@@ -52,8 +52,8 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 |---|---|---|
 | PID | E (stateful) | `compute(clamp(⌊(kp·e + ki·∫e + ⌊kd·Δe / dt⌋) / 1000⌋))` with fixed-point gains in derived units; transition `integral := clamp(integral + e·dt); prev := e` (`examples/pid.ml`, laws PID1, PID2) |
 | Model predictive control | N | constrained sequential optimization |
-| Epsilon-greedy | N | explicit randomness |
-| Multi-armed bandits | N | state, randomness, estimation |
+| Epsilon-greedy | E (stateful) | `if_ (uniform[explore](1000) < ε) (rank [asc uniform[arm]] >>> take 1) (rank [desc estimate] >>> take 1)`, with seeded explicit randomness (`examples/bandit.ml`, laws EG1–EG3) |
+| Multi-armed bandits | E (stateful) | epsilon-greedy over sample-mean estimates `⌊total·1000 / max(pulls, 1)⌋`, learning through reward events (law EG4). UCB and Thompson sampling need square roots or sampling from posteriors. |
 | Reinforcement learning | N | state, reward, policy optimization |
 | Bayesian decision policy | N | belief updates, expected utility |
 | Robust control | N | optimization under uncertainty |
@@ -65,17 +65,16 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Resource management | 9 | 1 | 2 | 12 |
 | Networking and reliability | 2 | 3 | 3 | 8 |
 | Authorization | 0 | 1 | 1 | 2 |
-| Learning and control | 1 | 0 | 6 | 7 |
-| **All** | **12** | **5** | **12** | **29** |
+| Learning and control | 3 | 0 | 4 | 7 |
+| **All** | **14** | **5** | **10** | **29** |
 
-17 of 29 benchmark policies have an expressible decision step, using 17 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
+19 of 29 benchmark policies have an expressible decision step, using 17 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
 
 **What is missing, by how many benchmark policies need it** (a policy can need several):
 
 | Missing capability | Policies |
 |---|---:|
-| Estimation or learning (state plus statistics) | 4 (congestion control, bandits, reinforcement learning, Bayesian) |
-| Explicit randomness | 3 (epsilon-greedy, bandits, reinforcement learning; also retry jitter) |
+| Estimation or learning beyond sample means | 3 (congestion control, reinforcement learning, Bayesian) |
 | Multi-resource or iterative allocation | 3 |
 | Optimization (constrained, sequential or under uncertainty) | 2 (model predictive control, robust control) |
 | Four-valued decisions and combining operators | 2 |
@@ -83,4 +82,4 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Graph traversal | 1 |
 | Partial orders (non-transitive preference) | 1 |
 
-**After Phase 5f.** Event-driven transitions closed LRU and LFU, numeric decisions closed PID, and aggregate guards closed quorum selection. No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. No small, well-scoped extension remains: every remaining gap needs a design decision. The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.
+**After Phase 5g.** Event-driven transitions closed LRU and LFU, numeric decisions closed PID, aggregate guards closed quorum selection, and explicit randomness closed epsilon-greedy and the bandit. No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. No small, well-scoped extension remains: every remaining gap needs a design decision. The remaining gaps are estimation beyond sample means, multi-resource allocation, optimization, four-valued authorization and graph traversal. The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.

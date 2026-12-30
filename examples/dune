@@ -11,7 +11,8 @@
   autoscaler
   cache
   pid
-  quorum)
+  quorum
+  bandit)
  (libraries policy_algebra))
 
 (executables

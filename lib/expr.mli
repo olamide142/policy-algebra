@@ -51,6 +51,12 @@ type ('s, 'c, 'a) t = private
   | And : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Or : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Not : ('s, 'c, bool) t -> ('s, 'c, bool) t
+  | Uniform : {
+      seed : ('s, scope, int64) t;
+      stream : string;
+      bound : ('s, 'c, int64) t;
+    }
+      -> ('s, 'c, int64) t
 
 type ('s, 'a) ctx = ('s, scope, 'a) t
 
@@ -82,6 +88,20 @@ val sub : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 val min_ : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 val max_ : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 val mul : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+
+val uniform :
+  seed:('s, int64) ctx ->
+  stream:string ->
+  ('s, 'c, int64) t ->
+  ('s, 'c, int64) t
+(** [uniform ~seed ~stream bound] is a uniform draw from [[0, bound)]
+    (ADR 0011): a pure function of the seed's value, the stream name, the
+    candidate's identity (in a candidate expression) and the bound, specified
+    by {!Value.uniform}. The seed is a context expression, so the caller
+    supplies randomness explicitly (README ξ); evaluating with the same seed
+    gives the same draw. Different streams give independent draws, and so do
+    different candidates within one stream. A bound [<= 0] is
+    {!Error.Invalid_bound}. The result has the bound's unit. *)
 
 val div_floor : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 (** [div_floor a b] is [⌊a / b⌋]. *)

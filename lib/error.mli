@@ -25,6 +25,8 @@ type t =
   | Overflow of { expr : string; candidate : string option }
       (** Checked arithmetic overflowed while evaluating [expr] ([candidate] is
           [None] in a context expression). *)
+  | Invalid_bound of { expr : string; candidate : string option; bound : int64 }
+      (** A random draw ({!Expr.uniform}) had a bound [<= 0]. *)
   | Division_by_zero of { expr : string; candidate : string option }
       (** A division in [expr] had a zero divisor. *)
   | Stale_snapshot of { proposed : int64; current : int64 }

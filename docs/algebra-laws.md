@@ -121,6 +121,12 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 | AG2 | `filter p >>> count Of_set` = the number of candidates satisfying `p` (total `p`) | `AG2` |
 | AG3 | after `take k`, `require Of_selection Count Ge k` accepts iff at least `k` candidates were ranked, and never changes the selection | `AG3` |
 | QU1 | quorum accepts iff at least `k` replicas are available, and then chooses the `k` with the lowest latency (ties by ID) | `QU1` |
+| RNG1 | `uniform` lies in `[0, bound)` and is a function of its inputs | `RNG1`, known-answer vectors |
+| RNG2 | no modulo bias (fixed-seed frequency test at bound `3·2⁶¹`) | `RNG2` |
+| RNG3 | near-uniform for small bounds (fixed-seed chi-square) | `RNG3` |
+| RNG4 | different streams, and different candidates, give different draws | `RNG4` |
+| EG1 | epsilon-greedy with `ε = 0` is the greedy policy, for any memory | `EG1` |
+| EG2–EG4 | `ε = 1` explores uniformly; `ε = 0.1` explores about 10% of the time; the bandit learns the better arm | `EG2…`, `EG4` |
 | CA1 | the LRU cache (eviction decision plus access events) evicts exactly what a recency-ordered list evicts | `CA1` |
 | CA2 | the LFU cache (ties by least recent access; count reset on eviction) evicts exactly what a count-and-recency table evicts | `CA2` |
 

@@ -33,6 +33,12 @@ type ('s, 'c, 'a) t =
   | And : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Or : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Not : ('s, 'c, bool) t -> ('s, 'c, bool) t
+  | Uniform : {
+      seed : ('s, scope, int64) t;
+      stream : string;
+      bound : ('s, 'c, int64) t;
+    }
+      -> ('s, 'c, int64) t
 
 type ('s, 'a) ctx = ('s, scope, 'a) t
 
@@ -53,6 +59,7 @@ let sub a b = Arith (Sub, a, b)
 let min_ a b = Arith (Min, a, b)
 let max_ a b = Arith (Max, a, b)
 let mul a b = Arith (Mul, a, b)
+let uniform ~seed ~stream bound = Uniform { seed; stream; bound }
 let div_floor a b = Arith (Div_floor, a, b)
 let div_ceil a b = Arith (Div_ceil, a, b)
 let cmp op a b = Cmp (op, a, b)
@@ -90,6 +97,7 @@ let rec measure : type s c a. (s, c, a) t -> Value.Measure.t option = function
       | Some m, None -> Some m
       | None, Some m -> Some (Value.Measure.div Unitless m)
       | Some x, Some y -> Some (Value.Measure.div x y))
+  | Uniform { bound; _ } -> measure bound
   | Int _ | Bool _ | Cmp _ | And _ | Or _ | Not _ -> None
 
 let arith_to_string = function
@@ -129,6 +137,9 @@ let rec to_string : type s c a. (s, c, a) t -> string = function
   | And (a, b) -> Printf.sprintf "(%s && %s)" (to_string a) (to_string b)
   | Or (a, b) -> Printf.sprintf "(%s || %s)" (to_string a) (to_string b)
   | Not a -> Printf.sprintf "not(%s)" (to_string a)
+  | Uniform { seed; stream; bound } ->
+      Printf.sprintf "uniform[%s](%s; seed %s)" stream (to_string bound)
+        (to_string seed)
 
 (* Every feature read, in evaluation order, with repetitions. [Check] uses the
    repetitions to detect one name declared with different metadata. *)
@@ -142,6 +153,7 @@ let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
   | And (a, b) -> features a @ features b
   | Or (a, b) -> features a @ features b
   | Not a -> features a
+  | Uniform { seed; bound; _ } -> features seed @ features bound
 
 (* Comparisons go through Int64.compare; nothing is subtracted, so no
    comparison can overflow. *)
@@ -232,6 +244,21 @@ let rec eval_in : type s c a.
       | Ok true -> Ok true
       | Ok false -> eval_in snap candidate cand b)
   | Not a -> Result.map not (eval_in snap candidate cand a)
+  (* Seed first (a context expression), then the bound. The candidate's
+     identity, if any, makes draws for different candidates independent. *)
+  | Uniform { seed; stream; bound } -> (
+      match eval_in snap None Scope seed with
+      | Error err -> Error err
+      | Ok s -> (
+          match eval_in snap candidate cand bound with
+          | Error err -> Error err
+          | Ok b -> (
+              match Value.uniform ~seed:s ~stream ~candidate ~bound:b with
+              | Some v -> Ok v
+              | None ->
+                  Error
+                    (Error.Invalid_bound
+                       { expr = to_string e; candidate; bound = b }))))
 
 let eval snap ~id cand e = eval_in snap (Some id) cand e
 let eval_ctx snap e = eval_in snap None Scope e

@@ -204,3 +204,25 @@ let () =
             memory
   in
   loop 0 20L Pid.empty
+
+module Bandit = Policy_algebra_examples.Bandit
+
+let () =
+  print_newline ();
+  print_endline "Epsilon-greedy bandit (explicit, seeded randomness)";
+  print_endline "===================================================";
+  let probabilities = [ ("a", 200L); ("b", 500L); ("c", 700L) ] in
+  Printf.printf "arms pay 1 with probability (per mille): %s\n"
+    (String.concat ", "
+       (List.map (fun (a, p) -> Printf.sprintf "%s %Ld" a p) probabilities));
+  List.iter
+    (fun eps ->
+      let policy = Bandit.policy ~epsilon_milli:eps in
+      if eps = 100L then Printf.printf "%s\n" (Stateful.to_string policy);
+      match Bandit.play policy ~base:1L ~rounds:2000 probabilities with
+      | Error e -> Printf.printf "  error: %s\n" e
+      | Ok pulls ->
+          Printf.printf "  epsilon %4Ld/1000, 2000 rounds: pulls %s\n" eps
+            (String.concat ", "
+               (List.map (fun (a, n) -> Printf.sprintf "%s %Ld" a n) pulls)))
+    [ 0L; 100L; 1000L ]

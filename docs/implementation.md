@@ -173,6 +173,8 @@ Every law, rewrite and check of the stateless algebra therefore applies to the d
 | Same inputs, same history | `Stateful.simulate` is pure | `ST1` |
 | An aggregate ranges over the right members and handles the empty case explicitly | `Policy.members` witness; `Min_or`/`Max_or` defaults | `AG1`, `compile_fail/count_wrong_members.ml` |
 | An aggregate guard never changes its input | `Eval.go` (`Require` case) | `AG3` |
+| Randomness is explicit and reproducible | `Expr.uniform` takes a context-expression seed; `Value.uniform` is stateless and specified | `RNG1`, known answers, `bandit replay is deterministic` |
+| Random draws are unbiased | rejection below `2⁶⁴ mod bound` in `Value.uniform` | `RNG2`, `RNG3` |
 | A numeric decision is snapshot-scoped and unit-checked | `Policy.Compute` takes a context expression; `Check` | `gain units are checked`, `PID1 PID2` |
 | Event transitions are checked and applied like decision transitions | `Stateful.check`, `Stateful.react` | `event transitions are checked`, `react writes only the event's candidates`, `CA1`, `CA2` |
 
@@ -212,6 +214,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Laws | `test/law_properties.ml` | properties 5, 6, 14 and laws F1–F5, R1, B1; rewrites on random typed pipelines, including predicates that fail |
 | Operators | `test/operator_tests.ml`, `test/operator_laws.ml` | arithmetic, `if_`, product and partition, guards, proposals, named policies, rewrites inside branches |
 | Arithmetic | `test/arith_laws.ml`, `test/arith_examples.ml` | multiplication and division against independent definitions, unit group laws, and laws of the token bucket, retry and autoscaler examples |
+| Randomness | `test/random_tests.ml` | known-answer vectors, range, bias, uniformity, independence (RNG1–RNG4), epsilon-greedy and bandit learning (EG1–EG4) |
 | Aggregates | `test/aggregate_tests.ml` | aggregates against references (AG1, AG2), aggregate guards (AG3), quorum (QU1), unit checks, allocations |
 | Numeric decisions | `test/numeric_tests.ml` | `compute` (N1, C8, trace), transitions reading the output, PID against a reference (PID1, PID2), autoscaler agreement (AS2) |
 | Events | `test/cache_tests.ml` | `react`, and LRU/LFU caches against reference caches (CA1, CA2) |
@@ -231,7 +234,7 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 5f)
+## 9. Known limitations (after Phase 5g)
 
 - **Missing:**
   - no fixed-point or rational type, and no exact `a × b / c` with a wide intermediate (ADR 0007);
@@ -239,7 +242,7 @@ When changing core code, also check that the tests can fail: temporarily break t
   - one resource only;
   - `Verdict` is two-valued; no Permit / Deny / Not_applicable / Indeterminate or combining operators;
   - aggregates (count, sum, min, max; ADR 0010) are policy outputs and guards, not expressions, so a ranking cannot use a candidate's share of a total; there are no vector outputs (ADR 0009);
-  - no explicit randomness;
+  - randomness is uniform integers from explicit seeds (ADR 0011); there is no semantics over distributions (exact action probabilities), and draws are not cryptographic;
   - no serialization or portable IR; no memory schema versioning.
 - **Limited:**
   - units have no conversion between base units and no instant/duration distinction;

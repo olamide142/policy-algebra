@@ -62,6 +62,19 @@ Proposal at snapshot version 42: C
   reads: inference.memory_units, inference.memory_available, inference.priority, inference.enqueue_seq
   validate at version 42: ok
   validate at version 43: stale proposal: made at snapshot version 42, current is 43
+
+Quorum selection with an aggregate guard (k = 3)
+===============================================
+four up: accepted: r2, r4, r1
+filter(available): r1 accepted; r2 accepted; r3 rejected; r4 accepted; r5 accepted
+rank(latency asc): r2, r4, r1, r5
+take(3): r2, r4, r1
+require(count(selected) >= 3): 3, accepted
+two up: rejected by require(count(selected) >= 3)
+filter(available): r1 accepted; r2 rejected; r3 rejected; r4 accepted
+rank(latency asc): r4, r1
+take(3): r4, r1
+require(count(selected) >= 3): 2, rejected
 ```
 
 ```sh
@@ -180,6 +193,14 @@ decide: compute(max(0, min(400, floor((((kp_milli * (setpoint - measurement)) + 
   tick 24: level  95, output  98, integral  445
   tick 27: level  96, output  99, integral  458
   tick 30: level  97, output  99, integral  469
+
+Epsilon-greedy bandit (explicit, seeded randomness)
+===================================================
+arms pay 1 with probability (per mille): a 200, b 500, c 700
+  epsilon    0/1000, 2000 rounds: pulls a 2000, b 0, c 0
+decide: if(uniform[explore](1000; seed seed) < 100, rank(uniform[arm](4611686018427387904; seed seed) asc) >> take(1), rank(floor((total * 1000) / max(pulls, 1)) desc) >> take(1)); transition: unchanged; on event: pulls[selected] := (pulls + 1); total[selected] := (total + reward)
+  epsilon  100/1000, 2000 rounds: pulls a 72, b 82, c 1846
+  epsilon 1000/1000, 2000 rounds: pulls a 652, b 679, c 669
 ```
 
 ```sh
@@ -188,13 +209,13 @@ dune exec bench/bench.exe   # timings vary by machine
 
 ```text
        n  rank+take ms      reads       best ms      reads  same decision
-    1000          0.43       2000          0.17       2000  true
-   10000          5.58      20000          0.41      20000  true
-  100000         70.99     200000          6.44     200000  true
- 1000000       1087.98    2000000         41.75    2000000  true
+    1000          0.43       2000          0.23       2000  true
+   10000          5.34      20000          0.41      20000  true
+  100000         69.70     200000          6.63     200000  true
+ 1000000       1072.91    2000000         40.88    2000000  true
 
        n       filter ms  filter traced ms
-    1000            0.09            0.09
-   10000            1.63            1.33
-  100000            7.66           18.34
+    1000            0.04            0.06
+   10000            1.40            1.09
+  100000            5.62           18.04
 ```
