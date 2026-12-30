@@ -21,6 +21,11 @@ let fmaybe =
   int_feature "maybe" (fun it ->
       if String.starts_with ~prefix:"missing" it.id then None else Some it.a)
 
+(* Missing for any candidate whose id starts with "nob". *)
+let fmaybe_b =
+  int_feature "maybe_b" (fun it ->
+      if String.starts_with ~prefix:"nob" it.id then None else Some it.b)
+
 let fcap =
   Feature.snapshot ~namespace:ns ~name:"cap" ~ty:Value.Int ~measure:resource
     (fun s -> s.cap)
@@ -29,6 +34,7 @@ let a = Expr.field fa
 let b = Expr.field fb
 let cost = Expr.field fcost
 let maybe = Expr.field fmaybe
+let maybe_b = Expr.field fmaybe_b
 let cap = Expr.ctx_field fcap
 let item ?(a = 0L) ?(b = 0L) ?(cost = 0L) id = { id; a; b; cost }
 let snap0 = { cap = Some 5L }

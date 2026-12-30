@@ -20,6 +20,7 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 - **Filter(p)**: the subsequence of `X` for which `p` is true, in input order. The first predicate error aborts.
 - **Rank(k1..kn)**: for each candidate in order, evaluate `k1..kn` once. Sort by the keys lexicographically (`Asc`: smaller first; `Desc`: larger first; using comparison only), then ID ascending. The output contains every input candidate exactly once. `n = 0` gives ID order.
 - **Take(k)**, `k >= 0`: the first `min(k, |R|)` ranked candidates. `k < 0` is rejected by `Check`.
+- **Best(k1..kn)**: the first element of `Rank(k1..kn)`, as a selection of size 0 or 1, computed by one linear scan. Keys are evaluated exactly as by Rank, so the first error is the same.
 - **Greedy_pack(c, B)**: evaluate `B` once; `B < 0` → `Negative_budget`. Scan `R` in order with `remaining := B`: evaluate `c(x)`; if `c(x) < 0` → `Negative_cost`; if `c(x) <= remaining`, select `x` and subtract; otherwise record `Skipped(c(x), remaining)` and continue. Result: selected (subsequence of `R`), `used = B - remaining`, `remaining`, and one decision per candidate.
   Invariants: `0 <= used <= B`, `used + remaining = B`, the sum of selected costs is `used`, and the selected IDs are distinct.
 

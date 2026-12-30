@@ -17,6 +17,7 @@ type step =
       (** Each input candidate and whether it was retained, in input order. *)
   | Ranked_by of { keys : string; order : string list }
   | Took of { count : int; selected : string list }
+  | Best_of of { keys : string; selected : string list }
   | Packed of {
       cost : string;
       budget : int64;

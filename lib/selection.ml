@@ -10,6 +10,9 @@ let take k ranked =
          })
   else Ok (List.filteri (fun i _ -> i < k) (Ranked.entries ranked))
 
+let best ~directions ~keys set =
+  Result.map Option.to_list (Ranked.best ~directions ~keys set)
+
 let entries t = t
 let ids t = List.map (fun (e : _ Candidate_set.entry) -> e.id) t
 let length = List.length

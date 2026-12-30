@@ -2,6 +2,7 @@ type step =
   | Filtered of { predicate : string; decisions : (string * bool) list }
   | Ranked_by of { keys : string; order : string list }
   | Took of { count : int; selected : string list }
+  | Best_of of { keys : string; selected : string list }
   | Packed of {
       cost : string;
       budget : int64;
@@ -62,6 +63,17 @@ let rec go : type s a b.
       Selection.take k input
       |> emit_on_ok emit (fun s ->
           Took { count = k; selected = Selection.ids s })
+  | Best keys ->
+      Selection.best
+        ~directions:(List.map (fun (k : _ Policy.key) -> k.direction) keys)
+        ~keys:(fun e -> eval_keys snap e keys)
+        input
+      |> emit_on_ok emit (fun s ->
+          Best_of
+            {
+              keys = String.concat ", " (List.map Inspect.key_to_string keys);
+              selected = Selection.ids s;
+            })
   | Greedy_pack { cost; budget } -> (
       match Expr.eval_ctx snap budget with
       | Error err -> Error err
@@ -111,6 +123,8 @@ let step_to_string = function
       Printf.sprintf "rank(%s): %s" keys (ids_or_none order)
   | Took { count; selected } ->
       Printf.sprintf "take(%d): %s" count (ids_or_none selected)
+  | Best_of { keys; selected } ->
+      Printf.sprintf "best(%s): %s" keys (ids_or_none selected)
   | Packed { cost; budget; decisions; used; remaining } ->
       let decision (id, d) =
         match d with

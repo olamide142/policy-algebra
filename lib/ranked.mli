@@ -21,6 +21,16 @@ val rank :
 (** [keys] is evaluated exactly once per candidate, in set order, before any
     comparison. It must return one value per direction. *)
 
+val best :
+  directions:direction list ->
+  keys:('c Candidate_set.entry -> (int64 list, Error.t) result) ->
+  'c Candidate_set.t ->
+  ('c Candidate_set.entry option, Error.t) result
+(** The first candidate of [rank ~directions ~keys set], computed by one linear
+    scan without sorting. It evaluates [keys] exactly as {!rank} does (once per
+    candidate, in set order), so it fails with the same first error. [None] for
+    an empty set. *)
+
 val entries : 'c t -> 'c Candidate_set.entry list
 val ids : 'c t -> string list
 val length : 'c t -> int

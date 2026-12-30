@@ -16,10 +16,13 @@ dune test                       # unit and property tests
 QCHECK_SEED=1234 dune test --force   # replay a property-test seed (printed on every run)
 dune exec examples/inference_demo.exe
 dune exec examples/work_demo.exe
+dune exec bench/bench.exe       # rank+take vs best, indicative timings
 dune fmt                        # ocamlformat
 ```
 
 ## Layout
-- `lib/`: the core (`Value`, `Feature`, `Error`, `Candidate_set`, `Ranked`, `Selection`, `Allocation`, `Expr`, `Policy`, `Check`, `Eval`, `Inspect`, `Named`).
+- `lib/`: the core (`Value`, `Feature`, `Error`, `Candidate_set`, `Ranked`, `Selection`, `Allocation`, `Expr`, `Policy`, `Check`, `Eval`, `Inspect`, `Named`, `Rewrite`).
 - `examples/`: two domain adapters (`Inference_requests`, `Work_allocation`), the §10.1 cases written once over abstract features (`Acceptance`), and two demo executables.
-- `test/`: unit tests (primitives, feasibility, composition) and property tests (README §12.2, properties 1–4, 7–13, 15, 16).
+- `test/`: unit tests (primitives, feasibility, composition); property tests for README §12.2 properties 1–16 (`properties.ml`, `law_properties.ml`); counterexamples for property 17 (`counterexamples.ml`); and `compile_fail/`, policies that must not type-check (run by `dune test`).
+- `bench/`: a small benchmark.
+- `docs/`: semantics, laws, feasibility, extension guide, example outputs (`examples.md`), ADRs.

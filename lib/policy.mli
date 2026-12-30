@@ -25,6 +25,7 @@ type ('s, 'a, 'b) t = private
       -> ('s, 'c Candidate_set.t, 'c Candidate_set.t) t
   | Rank : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Ranked.t) t
   | Take : int -> ('s, 'c Ranked.t, 'c Selection.t) t
+  | Best : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Selection.t) t
   | Greedy_pack : {
       cost : ('s, 'c, int64) Expr.t;
       budget : ('s, int64) Expr.ctx;
@@ -52,6 +53,12 @@ val rank : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Ranked.t) t
 
 val take : int -> ('s, 'c Ranked.t, 'c Selection.t) t
 val first : ('s, 'c Ranked.t, 'c Selection.t) t
+
+val best : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Selection.t) t
+(** [best keys] decides exactly as [rank keys >>> take 1], including which error
+    is reported, but by a linear scan without sorting. It is the target of
+    {!Rewrite.rank_take1_to_best}; the named policies use the reference form
+    [rank >>> take 1]. *)
 
 val greedy_pack :
   cost:('s, 'c, int64) Expr.t ->

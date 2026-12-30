@@ -12,6 +12,11 @@ let rec stages : type s a b. (s, a, b) Policy.t -> string list = function
           (String.concat ", " (List.map key_to_string keys));
       ]
   | Take k -> [ Printf.sprintf "take(%d)" k ]
+  | Best keys ->
+      [
+        Printf.sprintf "best(%s)"
+          (String.concat ", " (List.map key_to_string keys));
+      ]
   | Greedy_pack { cost; budget } ->
       [
         Printf.sprintf "greedy_pack(cost=%s, budget=%s)" (Expr.to_string cost)
@@ -28,6 +33,8 @@ let rec feature_uses : type s a b. (s, a, b) Policy.t -> Feature.Id.t list =
   | Rank keys ->
       List.concat_map (fun (k : _ Policy.key) -> Expr.features k.expr) keys
   | Take _ -> []
+  | Best keys ->
+      List.concat_map (fun (k : _ Policy.key) -> Expr.features k.expr) keys
   | Greedy_pack { cost; budget } ->
       Expr.features cost @ Expr.ctx_features budget
 

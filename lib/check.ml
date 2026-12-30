@@ -37,6 +37,10 @@ let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
           };
       ]
   | Take _ -> []
+  | Best keys ->
+      List.concat_map
+        (fun (k : _ Policy.key) -> expr_errors ~node:"best" k.expr)
+        keys
   | Greedy_pack { cost; budget } ->
       let literal =
         match budget with

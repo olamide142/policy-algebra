@@ -9,6 +9,7 @@ type ('s, 'a, 'b) t =
       -> ('s, 'c Candidate_set.t, 'c Candidate_set.t) t
   | Rank : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Ranked.t) t
   | Take : int -> ('s, 'c Ranked.t, 'c Selection.t) t
+  | Best : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Selection.t) t
   | Greedy_pack : {
       cost : ('s, 'c, int64) Expr.t;
       budget : ('s, int64) Expr.ctx;
@@ -24,4 +25,5 @@ let desc expr = { direction = Desc; expr }
 let rank keys = Rank keys
 let take k = Take k
 let first = Take 1
+let best keys = Best keys
 let greedy_pack ~cost ~budget = Greedy_pack { cost; budget }

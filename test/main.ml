@@ -15,4 +15,6 @@ let () =
       ("feasibility", Feasibility_tests.tests);
       ("composition", Composition_tests.tests);
       ("properties", List.map (QCheck_alcotest.to_alcotest ~rand) Properties.all);
+      ("laws", List.map (QCheck_alcotest.to_alcotest ~rand) Law_properties.all);
+      ("counterexamples", Counterexamples.tests);
     ]
