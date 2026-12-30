@@ -26,6 +26,8 @@ type step =
   | Guarded of { guard : string; violations : string list }
   | Rejected_by of { reason : string }
   | Computed of { expr : string; value : int64 }
+  | Aggregated of { aggregate : string; value : int64 }
+  | Required of { requirement : string; value : int64; holds : bool }
 
 (* Evaluate one candidate's rank keys, left to right, stopping at the first
    error. *)
@@ -59,6 +61,58 @@ let filter_decisions input kept =
     | id :: rest, _ -> merge ((id, false) :: acc) rest kept
   in
   merge [] input kept
+
+(* The candidates an aggregate ranges over, in collection order. *)
+let members : type a c. (a, c) Policy.members -> a -> c Candidate_set.entry list
+    = function
+  | Policy.Of_set -> Candidate_set.entries
+  | Of_ranked -> Ranked.entries
+  | Of_selection -> Selection.entries
+  | Of_allocation -> Allocation.selected
+
+(* Fold an aggregate over the members in order, stopping at the first
+   error. A sum is checked; its overflow names the candidate whose term
+   overflowed. *)
+let aggregate : type s c.
+    string ->
+    s ->
+    (s, c) Policy.aggregate ->
+    c Candidate_set.entry list ->
+    (int64, Error.t) result =
+ fun name snap agg entries ->
+  let fold step init e =
+    List.fold_left
+      (fun acc (x : _ Candidate_set.entry) ->
+        Result.bind acc (fun acc ->
+            Result.bind (Expr.eval snap ~id:x.id x.value e) (fun v ->
+                step x acc v)))
+      (Ok init) entries
+  in
+  let extreme better e d =
+    match entries with
+    | [] -> Expr.eval_ctx snap d
+    | (x : _ Candidate_set.entry) :: rest ->
+        Result.bind (Expr.eval snap ~id:x.id x.value e) (fun first ->
+            List.fold_left
+              (fun acc (y : _ Candidate_set.entry) ->
+                Result.bind acc (fun acc ->
+                    Result.map
+                      (fun v -> if better v acc then v else acc)
+                      (Expr.eval snap ~id:y.id y.value e)))
+              (Ok first) rest)
+  in
+  match agg with
+  | Policy.Count -> Ok (Int64.of_int (List.length entries))
+  | Sum e ->
+      fold
+        (fun x acc v ->
+          match Value.checked_add acc v with
+          | Some s -> Ok s
+          | None ->
+              Error (Error.Overflow { expr = name; candidate = Some x.id }))
+        0L e
+  | Min_or (e, d) -> extreme (fun v acc -> Int64.compare v acc < 0) e d
+  | Max_or (e, d) -> extreme (fun v acc -> Int64.compare v acc > 0) e d
 
 (* Matching a GADT constructor refines the input and output types. In the
    [Filter] branch the compiler knows [a = c Candidate_set.t], so [input] can
@@ -170,6 +224,30 @@ let rec go : type s a b.
   | Reject reason ->
       emit (fun () -> Rejected_by { reason });
       Ok (Verdict.Rejected { reason; violations = [] })
+  | Aggregate (m, agg) ->
+      let name = Inspect.aggregate_to_string m agg in
+      aggregate name snap agg (members m input)
+      |> emit_on_ok emit (fun value -> Aggregated { aggregate = name; value })
+  | Require (m, agg, op, k) -> (
+      let name = Inspect.aggregate_to_string m agg in
+      match aggregate name snap agg (members m input) with
+      | Error err -> Error err
+      | Ok value -> (
+          match Expr.eval_ctx snap k with
+          | Error err -> Error err
+          | Ok bound ->
+              let holds = Expr.compare_with op value bound in
+              let requirement () =
+                Printf.sprintf "require(%s %s %s)" name (Expr.cmp_to_string op)
+                  (Expr.to_string k)
+              in
+              emit (fun () ->
+                  Required { requirement = requirement (); value; holds });
+              if holds then Ok (Verdict.Accepted input)
+              else
+                Ok
+                  (Verdict.Rejected { reason = requirement (); violations = [] })
+          ))
   | Compute e ->
       Expr.eval_ctx snap e
       |> emit_on_ok emit (fun value ->
@@ -219,6 +297,10 @@ let step_to_string = function
         (String.concat ", " violations)
   | Rejected_by { reason } -> Printf.sprintf "reject: %s" reason
   | Computed { expr; value } -> Printf.sprintf "compute(%s): %Ld" expr value
+  | Aggregated { aggregate; value } -> Printf.sprintf "%s: %Ld" aggregate value
+  | Required { requirement; value; holds } ->
+      Printf.sprintf "%s: %Ld, %s" requirement value
+        (if holds then "accepted" else "rejected")
   | Packed { cost; budget; decisions; used; remaining } ->
       let decision (id, d) =
         match d with

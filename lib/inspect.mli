@@ -5,6 +5,10 @@ val to_string : ('s, 'a, 'b) Policy.t -> string
 
 val key_to_string : ('s, 'c) Policy.key -> string
 
+val aggregate_to_string :
+  ('a, 'c) Policy.members -> ('s, 'c) Policy.aggregate -> string
+(** E.g. ["count(selected)"], ["sum(set, cost)"]. *)
+
 val feature_uses : ('s, 'a, 'b) Policy.t -> Feature.Id.t list
 (** Every feature read, in evaluation-structure order, with repetitions. *)
 

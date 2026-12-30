@@ -10,7 +10,8 @@
   retry_backoff
   autoscaler
   cache
-  pid)
+  pid
+  quorum)
  (libraries policy_algebra))
 
 (executables

@@ -1,4 +1,4 @@
-# Generality benchmark: status after Phase 5e
+# Generality benchmark: status after Phase 5f
 
 The research question in README §1 and §15 is whether a small set of primitives can express a substantial range of decision policies. This file records, for each benchmark policy in README §15.4–15.7, whether the current algebra expresses it, which constructors it uses, and what is missing. Update it when the vocabulary changes.
 
@@ -7,7 +7,7 @@ The research question in README §1 and §15 is whether a small set of primitive
 - **D**: the *decision step* is expressible, but the policy also needs state, timers or a mechanism outside the algebra (for example maintaining access history).
 - **N**: not expressible; the missing capability is named.
 
-Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break), `take`/`best`, `greedy_pack`, `if_`, `both`/`fst_`/`snd_`, `guard`/`accept`/`reject`, `compute` (numeric decisions); expressions with comparisons, logic and checked `add`/`sub`/`mul`/`div_floor`/`div_ceil`/`min`/`max` over a unit algebra; snapshot-scoped context expressions. State: memory registers and tables, read as features; transitions `set`, `set_each`, `when_`, `all`, driven by the decision's outcome or by events (`on_event`).
+Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break), `take`/`best`, `greedy_pack`, `if_`, `both`/`fst_`/`snd_`, `guard`/`accept`/`reject`, `compute` (numeric decisions), `aggregate`/`require` (count, sum, min, max; aggregate guards); expressions with comparisons, logic and checked `add`/`sub`/`mul`/`div_floor`/`div_ceil`/`min`/`max` over a unit algebra; snapshot-scoped context expressions. State: memory registers and tables, read as features; transitions `set`, `set_each`, `when_`, `all`, driven by the decision's outcome or by events (`on_event`).
 
 ## Resource management (§15.4)
 
@@ -36,7 +36,7 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Traffic shaping | D | the conformance test is the GCRA limiter; *delaying* non-conforming packets until they conform is a queueing mechanism outside the algebra |
 | Failover | D | `filter healthy >>> rank [desc priority] >>> take 1`; failure detection is a mechanism |
 | Retry with backoff | E (stateful) | gate on `now >= next_at` and an attempt limit; transition `next_at := now + delay; delay := min(cap, delay × 2)`, reset on reported success (`examples/retry_backoff.ml`, law RB1). Jitter needs randomness. |
-| Quorum selection | D | `filter available >>> rank ... >>> take k`; "at least k selected" needs an aggregate guard |
+| Quorum selection | E | `filter available >>> rank [asc latency] >>> take k >>> require Of_selection Count Ge k` (`examples/quorum.ml`, law QU1) |
 | Replica placement | N | multi-resource and topology constraints |
 
 ## Authorization (§15.6)
@@ -63,12 +63,12 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | | E | D | N | Total |
 |---|---:|---:|---:|---:|
 | Resource management | 9 | 1 | 2 | 12 |
-| Networking and reliability | 1 | 4 | 3 | 8 |
+| Networking and reliability | 2 | 3 | 3 | 8 |
 | Authorization | 0 | 1 | 1 | 2 |
 | Learning and control | 1 | 0 | 6 | 7 |
-| **All** | **11** | **6** | **12** | **29** |
+| **All** | **12** | **5** | **12** | **29** |
 
-17 of 29 benchmark policies have an expressible decision step, using 15 policy constructors, one expression language and four transition constructors. Two constructors were added for specific benchmark families: `If`, for admission gates, and `Compute`, for numeric decisions such as PID. Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
+17 of 29 benchmark policies have an expressible decision step, using 17 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
 
 **What is missing, by how many benchmark policies need it** (a policy can need several):
 
@@ -81,7 +81,6 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Four-valued decisions and combining operators | 2 |
 | History windows (aggregates over past steps) | 1 (autoscaling stabilization) |
 | Graph traversal | 1 |
-| Aggregate (set-level) guards | 1 |
 | Partial orders (non-transitive preference) | 1 |
 
-**After Phase 5e.** Event-driven transitions closed LRU and LFU, and numeric decisions closed PID. No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. The smallest well-scoped extension left is aggregates over candidates (count, sum), which would also give the aggregate guard quorum selection needs. The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.
+**After Phase 5f.** Event-driven transitions closed LRU and LFU, numeric decisions closed PID, and aggregate guards closed quorum selection. No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. No small, well-scoped extension remains: every remaining gap needs a design decision. The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.

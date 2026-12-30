@@ -10,6 +10,24 @@
 type direction = Ranked.direction = Asc | Desc
 type ('s, 'c) key = { direction : direction; expr : ('s, 'c, int64) Expr.t }
 
+(* Which candidates of a collection an aggregate ranges over: every
+    candidate of a set or ranking, the selected ones of a selection, the
+    packed ones of an allocation. The witness also tells the type checker
+    the collection's candidate type. *)
+type (_, _) members =
+  | Of_set : ('c Candidate_set.t, 'c) members
+  | Of_ranked : ('c Ranked.t, 'c) members
+  | Of_selection : ('c Selection.t, 'c) members
+  | Of_allocation : ('c Allocation.t, 'c) members
+
+(* An aggregate of the members (ADR 0010). [Min_or] and [Max_or] give
+    their context expression for an empty collection. *)
+type ('s, 'c) aggregate =
+  | Count
+  | Sum of ('s, 'c, int64) Expr.t
+  | Min_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
+  | Max_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
+
 type ('s, 'a, 'b) t =
   | Id : ('s, 'a, 'a) t
   | Then : ('s, 'a, 'b) t * ('s, 'b, 'c) t -> ('s, 'a, 'c) t
@@ -34,6 +52,10 @@ type ('s, 'a, 'b) t =
   | Accept : ('s, 'a, 'a Verdict.t) t
   | Reject : string -> ('s, 'a, 'b Verdict.t) t
   | Compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
+  | Aggregate : ('a, 'c) members * ('s, 'c) aggregate -> ('s, 'a, int64) t
+  | Require :
+      ('a, 'c) members * ('s, 'c) aggregate * Expr.cmp * ('s, int64) Expr.ctx
+      -> ('s, 'a, 'a Verdict.t) t
 
 let id = Id
 let then_ p q = Then (p, q)
@@ -61,3 +83,8 @@ let guard p = Guard p
 let accept = Accept
 let reject reason = Reject reason
 let compute e = Compute e
+let count m = Aggregate (m, Count)
+let sum m e = Aggregate (m, Sum e)
+let min_of m e ~if_empty = Aggregate (m, Min_or (e, if_empty))
+let max_of m e ~if_empty = Aggregate (m, Max_or (e, if_empty))
+let require m agg op k = Require (m, agg, op, k)

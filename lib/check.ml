@@ -41,6 +41,23 @@ let rec expr_errors : type s c a.
 
 (* Collects every structural error in the policy rather than stopping at the
    first, so that a user sees all problems at once. *)
+(* The unit of an aggregate: a count is unitless; a sum, minimum or maximum
+   has its expression's unit. *)
+let aggregate_measure : type s c.
+    (s, c) Policy.aggregate -> Value.Measure.t option = function
+  | Policy.Count -> Some Value.Measure.Unitless
+  | Sum e -> Expr.measure e
+  | Min_or (e, _) | Max_or (e, _) -> Expr.measure e
+
+let aggregate_errors : type s c.
+    node:string -> (s, c) Policy.aggregate -> Error.t list =
+ fun ~node -> function
+  | Policy.Count -> []
+  | Sum e -> expr_errors ~node e
+  | Min_or (e, d) | Max_or (e, d) ->
+      unit_errors ~node (Expr.measure e) (Expr.measure d)
+      @ expr_errors ~node e @ expr_errors ~node d
+
 let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
   | Policy.Id -> []
   | Then (p, q) -> node_errors p @ node_errors q
@@ -85,6 +102,13 @@ let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
   | Both (p, q) -> node_errors p @ node_errors q
   | Guard e -> expr_errors ~node:"guard" e
   | Compute e -> expr_errors ~node:"compute" e
+  | Aggregate (m, agg) ->
+      aggregate_errors ~node:(Inspect.aggregate_to_string m agg) agg
+  | Require (m, agg, _, k) ->
+      let node = "require " ^ Inspect.aggregate_to_string m agg in
+      aggregate_errors ~node agg
+      @ unit_errors ~node (aggregate_measure agg) (Expr.measure k)
+      @ expr_errors ~node k
   | Fst | Snd | Accept | Reject _ -> []
 
 (* One error per conflicting pair: [seen] keeps the first declaration of each

@@ -112,12 +112,18 @@ val not_ : ('s, 'c, bool) t -> ('s, 'c, bool) t
 (** {1 Inspection} *)
 
 val measure : ('s, 'c, 'a) t -> Value.Measure.t option
-(** The declared unit of an integer expression: a field's unit, or the unit of
-    an arithmetic result (its first operand with a unit). [None] for literals,
-    Boolean expressions, and arithmetic over literals only. *)
+(** The declared unit of an integer expression: a field's unit; for additive
+    operators, the unit of the first operand that has one; for [mul] and the
+    divisions, the product or quotient of the operands' units (a literal counts
+    as dimensionless). [None] for literals, Boolean expressions, and arithmetic
+    over literals only. *)
 
 val arith_to_string : arith -> string
 val cmp_to_string : cmp -> string
+
+val compare_with : cmp -> int64 -> int64 -> bool
+(** [compare_with op x y] is [x op y], by [Int64.compare]. *)
+
 val to_string : ('s, 'c, 'a) t -> string
 
 val features : ('s, 'c, 'a) t -> Feature.Id.t list

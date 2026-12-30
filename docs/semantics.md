@@ -43,6 +43,14 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 ## Numeric decisions
 **Compute(e)**: evaluate the context expression `e` against the snapshot, ignoring the input. The result is the `int64` value, with `e`'s unit; an error in `e` is the result. In a stateful policy, `Outcome.of_number` passes the value to the transition, which reads it with `Env.output`.
 
+## Aggregates
+Let `M` be the members of the input: every candidate of a set or ranking, the selected candidates of a selection, or the packed candidates of an allocation, in order.
+- **Count** → `|M|`.
+- **Sum e** → evaluate `e` on each member in order, adding with overflow checking; the first error stops evaluation.
+- **Min_or(e, d)** / **Max_or(e, d)** → if `M` is empty, evaluate `d`; otherwise the least or greatest value of `e` over `M`, stopping at the first error.
+- **Aggregate(m, agg)** returns the aggregate.
+- **Require(m, agg, op, k)** evaluates the aggregate, then `k`. If `agg op k`, it returns `Accepted input`; otherwise `Rejected { reason = "require(agg op k)"; violations = [] }`.
+
 ## Proposals
 `Proposal.make ~version P s x` evaluates the context expression `version` against `s`, then `P` (traced). It records the version, `P`'s printed form and read set, the decision and the trace. `Proposal.validate ~current_version` fails with `Stale_snapshot` unless the versions are equal.
 

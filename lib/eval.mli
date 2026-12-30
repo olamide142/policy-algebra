@@ -33,6 +33,8 @@ type step =
   | Guarded of { guard : string; violations : string list }
   | Rejected_by of { reason : string }
   | Computed of { expr : string; value : int64 }
+  | Aggregated of { aggregate : string; value : int64 }
+  | Required of { requirement : string; value : int64; holds : bool }
 
 val run : ('s, 'a, 'b) Check.checked -> 's -> 'a -> ('b, Error.t) result
 

@@ -17,6 +17,24 @@ type ('s, 'c) key = private {
   expr : ('s, 'c, int64) Expr.t;
 }
 
+(** Which candidates of a collection an aggregate ranges over: every candidate
+    of a set or ranking, the selected ones of a selection, the packed ones of an
+    allocation. The witness also tells the type checker the collection's
+    candidate type. *)
+type (_, _) members =
+  | Of_set : ('c Candidate_set.t, 'c) members
+  | Of_ranked : ('c Ranked.t, 'c) members
+  | Of_selection : ('c Selection.t, 'c) members
+  | Of_allocation : ('c Allocation.t, 'c) members
+
+(** An aggregate of the members (ADR 0010). [Min_or] and [Max_or] give their
+    context expression for an empty collection. *)
+type ('s, 'c) aggregate =
+  | Count
+  | Sum of ('s, 'c, int64) Expr.t
+  | Min_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
+  | Max_or of ('s, 'c, int64) Expr.t * ('s, int64) Expr.ctx
+
 type ('s, 'a, 'b) t = private
   | Id : ('s, 'a, 'a) t
   | Then : ('s, 'a, 'b) t * ('s, 'b, 'c) t -> ('s, 'a, 'c) t
@@ -41,6 +59,10 @@ type ('s, 'a, 'b) t = private
   | Accept : ('s, 'a, 'a Verdict.t) t
   | Reject : string -> ('s, 'a, 'b Verdict.t) t
   | Compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
+  | Aggregate : ('a, 'c) members * ('s, 'c) aggregate -> ('s, 'a, int64) t
+  | Require :
+      ('a, 'c) members * ('s, 'c) aggregate * Expr.cmp * ('s, int64) Expr.ctx
+      -> ('s, 'a, 'a Verdict.t) t
 
 val id : ('s, 'a, 'a) t
 
@@ -122,3 +144,34 @@ val compute : ('s, int64) Expr.ctx -> ('s, 'a, int64) t
     snapshot (and, in a stateful policy, memory), ignoring the input. Used for
     decisions that are quantities rather than selections, such as a controller's
     output or a replica count. Its unit is the expression's. *)
+
+(** {1 Aggregates} (ADR 0010)
+
+    Evaluated over the members in collection order, stopping at the first
+    error. [sum] is checked (overflow is {!Error.Overflow}). [count] is
+    unitless; the others have the expression's unit. *)
+
+val count : ('a, 'c) members -> ('s, 'a, int64) t
+val sum : ('a, 'c) members -> ('s, 'c, int64) Expr.t -> ('s, 'a, int64) t
+
+val min_of :
+  ('a, 'c) members ->
+  ('s, 'c, int64) Expr.t ->
+  if_empty:('s, int64) Expr.ctx ->
+  ('s, 'a, int64) t
+
+val max_of :
+  ('a, 'c) members ->
+  ('s, 'c, int64) Expr.t ->
+  if_empty:('s, int64) Expr.ctx ->
+  ('s, 'a, int64) t
+
+val require :
+  ('a, 'c) members ->
+  ('s, 'c) aggregate ->
+  Expr.cmp ->
+  ('s, int64) Expr.ctx ->
+  ('s, 'a, 'a Verdict.t) t
+(** An aggregate guard: [require m agg op k] accepts its input unchanged iff
+    [agg op k] holds, and otherwise rejects it with no violations. E.g.
+    [require Of_selection Count Ge (Expr.int 3L)]: "at least 3 selected". *)

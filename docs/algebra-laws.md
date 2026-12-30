@@ -1,6 +1,6 @@
 # Algebra laws (v0.1)
 
-Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, `Compute`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
+Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, `Compute`, `Aggregate`/`Require`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
 
 Property tests are **evidence, not proof**. Each law below has a proof sketch against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
 
@@ -117,6 +117,10 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 | PID1 | the PID example agrees with a direct implementation using the same integer rounding | `PID1 PID2` |
 | PID2 | the PID output stays in `[u_min, u_max]` and the integral in `[−i_max, i_max]` | `PID1 PID2` |
 | AS2 | the numeric autoscaler `compute(clamp(⌈current·metric / target⌉))` agrees with the ranking autoscaler | `AS2` |
+| AG1 | `count`, `sum`, `min_of`, `max_of` over a set agree with list references, including the first error and the overflowing candidate | `AG1` |
+| AG2 | `filter p >>> count Of_set` = the number of candidates satisfying `p` (total `p`) | `AG2` |
+| AG3 | after `take k`, `require Of_selection Count Ge k` accepts iff at least `k` candidates were ranked, and never changes the selection | `AG3` |
+| QU1 | quorum accepts iff at least `k` replicas are available, and then chooses the `k` with the lowest latency (ties by ID) | `QU1` |
 | CA1 | the LRU cache (eviction decision plus access events) evicts exactly what a recency-ordered list evicts | `CA1` |
 | CA2 | the LFU cache (ties by least recent access; count reset on eviction) evicts exactly what a count-and-recency table evicts | `CA2` |
 
@@ -145,4 +149,4 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 ## Typing (README §10.3)
 
-`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, a register write that reads a candidate feature, and building a raw private constructor. A positive control in the same directory must compile.
+`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, an aggregate over the wrong collection, a register write that reads a candidate feature, and building a raw private constructor. A positive control in the same directory must compile.

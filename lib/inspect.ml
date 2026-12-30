@@ -7,6 +7,32 @@ let key_to_string (k : _ Policy.key) =
    different bracketings of the same pipeline print the same way. Branches
    of [if] and [both] are printed recursively, so [stages] and [to_string]
    are mutually recursive. *)
+let members_name : type a c. (a, c) Policy.members -> string = function
+  | Policy.Of_set -> "set"
+  | Of_ranked -> "ranked"
+  | Of_selection -> "selected"
+  | Of_allocation -> "packed"
+
+let aggregate_to_string : type a c s.
+    (a, c) Policy.members -> (s, c) Policy.aggregate -> string =
+ fun m agg ->
+  let on = members_name m in
+  match agg with
+  | Policy.Count -> Printf.sprintf "count(%s)" on
+  | Sum e -> Printf.sprintf "sum(%s, %s)" on (Expr.to_string e)
+  | Min_or (e, d) ->
+      Printf.sprintf "min(%s, %s, else %s)" on (Expr.to_string e)
+        (Expr.to_string d)
+  | Max_or (e, d) ->
+      Printf.sprintf "max(%s, %s, else %s)" on (Expr.to_string e)
+        (Expr.to_string d)
+
+let aggregate_features : type s c. (s, c) Policy.aggregate -> Feature.Id.t list
+    = function
+  | Policy.Count -> []
+  | Sum e -> Expr.features e
+  | Min_or (e, d) | Max_or (e, d) -> Expr.features e @ Expr.features d
+
 let rec stages : type s a b. (s, a, b) Policy.t -> string list = function
   | Policy.Id -> [ "id" ]
   | Then (p, q) -> stages p @ stages q
@@ -39,6 +65,13 @@ let rec stages : type s a b. (s, a, b) Policy.t -> string list = function
   | Accept -> [ "accept" ]
   | Reject reason -> [ Printf.sprintf "reject(%S)" reason ]
   | Compute e -> [ Printf.sprintf "compute(%s)" (Expr.to_string e) ]
+  | Aggregate (m, agg) -> [ aggregate_to_string m agg ]
+  | Require (m, agg, op, k) ->
+      [
+        Printf.sprintf "require(%s %s %s)"
+          (aggregate_to_string m agg)
+          (Expr.cmp_to_string op) (Expr.to_string k);
+      ]
 
 and to_string : type s a b. (s, a, b) Policy.t -> string =
  fun p -> String.concat " >> " (stages p)
@@ -59,6 +92,8 @@ let rec feature_uses : type s a b. (s, a, b) Policy.t -> Feature.Id.t list =
   | Fst | Snd | Accept | Reject _ -> []
   | Guard e -> Expr.features e
   | Compute e -> Expr.features e
+  | Aggregate (_, agg) -> aggregate_features agg
+  | Require (_, agg, _, k) -> aggregate_features agg @ Expr.features k
 
 (* Keep the first use of each feature name, in order. *)
 let features p =

@@ -50,7 +50,7 @@ let id e = e.key
    missing [last_access] would be a driver bug: no default, so it surfaces
    as Missing_feature. A count starts at 0. *)
 let last_access = Expr.field (Env.table last_access_t ~id ~default:None)
-let count = Expr.field (Env.table count_t ~id ~default:(Some 0L))
+let access_count = Expr.field (Env.table count_t ~id ~default:(Some 0L))
 
 let lru =
   Stateful.make
@@ -62,14 +62,14 @@ let lru =
    that comes back starts again from its first access. *)
 let lfu =
   Stateful.make
-    ~decide:Policy.(rank [ asc count; asc last_access ] >>> first)
+    ~decide:Policy.(rank [ asc access_count; asc last_access ] >>> first)
     ~observe:Outcome.of_selection
     ~transition:(Transition.set_each count_t (Expr.int 0L))
   |> Stateful.on_event
        Transition.(
          all
            [
-             set_each count_t Expr.(add count (int 1L));
+             set_each count_t Expr.(add access_count (int 1L));
              set_each last_access_t (now ());
            ])
 

@@ -104,3 +104,37 @@ let () =
                Printf.printf "error: %s\n" (Error.to_string e));
           print_newline ();
           more_policies set)
+
+module Quorum = Policy_algebra_examples.Quorum
+
+let () =
+  print_newline ();
+  print_endline "Quorum selection with an aggregate guard (k = 3)";
+  print_endline "===============================================";
+  let show label rs =
+    let set = Quorum.replicas rs in
+    match Check.policy (Quorum.policy 3) with
+    | Error _ -> print_endline "check failed"
+    | Ok c -> (
+        match Eval.run_traced c () set with
+        | Ok (v, steps) ->
+            Printf.printf "%s: %s\n%s\n" label
+              (Verdict.to_string
+                 (fun s -> String.concat ", " (Selection.ids s))
+                 v)
+              (Eval.trace_to_string steps)
+        | Error (e, _) ->
+            Printf.printf "%s: error %s\n" label (Error.to_string e))
+  in
+  show "four up"
+    [
+      ("r1", true, 12L);
+      ("r2", true, 5L);
+      ("r3", false, 1L);
+      ("r4", true, 9L);
+      ("r5", true, 30L);
+    ];
+  show "two up"
+    [
+      ("r1", true, 12L); ("r2", false, 5L); ("r3", false, 1L); ("r4", true, 9L);
+    ]

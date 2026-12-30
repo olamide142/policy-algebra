@@ -21,6 +21,8 @@ let () =
       ("arithmetic", Arith_laws.unit_tests);
       ("arithmetic laws", Arith_laws.properties);
       ("arithmetic examples", Arith_examples.unit_tests);
+      ("aggregates", Aggregate_tests.unit_tests);
+      ("aggregate laws", Aggregate_tests.properties);
       ("numeric", Numeric_tests.unit_tests);
       ("numeric laws", Numeric_tests.properties);
       ("events", Cache_tests.unit_tests);
