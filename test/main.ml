@@ -1,0 +1,18 @@
+let seed =
+  match Sys.getenv_opt "QCHECK_SEED" with
+  | Some s -> int_of_string s
+  | None ->
+      Random.self_init ();
+      Random.bits ()
+
+let () =
+  Printf.printf "QCheck seed: %d (rerun with QCHECK_SEED=%d to reproduce)\n%!"
+    seed seed;
+  let rand = Random.State.make [| seed |] in
+  Alcotest.run "policy_algebra"
+    [
+      ("primitives", Primitive_tests.tests);
+      ("feasibility", Feasibility_tests.tests);
+      ("composition", Composition_tests.tests);
+      ("properties", List.map (QCheck_alcotest.to_alcotest ~rand) Properties.all);
+    ]

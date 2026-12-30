@@ -1,0 +1,28 @@
+(** Typed errors.
+
+    An error is an invalid input, configuration or evaluation. A correctly
+    evaluated empty result is {b not} an error. *)
+
+type t =
+  | Duplicate_id of string
+      (** Two candidates in one collection share this identity. *)
+  | Missing_feature of { feature : string; candidate : string option }
+      (** A required feature was missing. [candidate] is [None] for a snapshot
+          feature. *)
+  | Negative_cost of { candidate : string; cost : int64 }
+      (** A packing cost evaluated to a negative value. *)
+  | Negative_budget of int64
+      (** A packing budget evaluated to a negative value. *)
+  | Invalid_parameter of { node : string; reason : string }
+      (** A structurally invalid policy parameter, e.g. a negative count. *)
+  | Unit_mismatch of {
+      node : string;
+      left : Value.Measure.t;
+      right : Value.Measure.t;
+    }  (** Two operands with incompatible declared units. *)
+  | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
+      (** One feature name used with two different declared metadata. *)
+
+val equal : t -> t -> bool
+val to_string : t -> string
+val pp : Format.formatter -> t -> unit

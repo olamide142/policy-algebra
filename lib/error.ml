@@ -1,0 +1,39 @@
+type t =
+  | Duplicate_id of string
+  | Missing_feature of { feature : string; candidate : string option }
+  | Negative_cost of { candidate : string; cost : int64 }
+  | Negative_budget of int64
+  | Invalid_parameter of { node : string; reason : string }
+  | Unit_mismatch of {
+      node : string;
+      left : Value.Measure.t;
+      right : Value.Measure.t;
+    }
+  | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
+
+let equal (a : t) (b : t) = a = b
+
+let describe_id (id : Feature.Id.t) =
+  Printf.sprintf "%s : %s [%s]" (Feature.Id.to_string id) id.ty
+    (Value.Measure.to_string id.measure)
+
+let to_string = function
+  | Duplicate_id id -> Printf.sprintf "duplicate candidate id %S" id
+  | Missing_feature { feature; candidate = Some c } ->
+      Printf.sprintf "missing feature %s for candidate %S" feature c
+  | Missing_feature { feature; candidate = None } ->
+      Printf.sprintf "missing snapshot feature %s" feature
+  | Negative_cost { candidate; cost } ->
+      Printf.sprintf "negative cost %Ld for candidate %S" cost candidate
+  | Negative_budget b -> Printf.sprintf "negative budget %Ld" b
+  | Invalid_parameter { node; reason } ->
+      Printf.sprintf "invalid parameter in %s: %s" node reason
+  | Unit_mismatch { node; left; right } ->
+      Printf.sprintf "unit mismatch in %s: %s vs %s" node
+        (Value.Measure.to_string left)
+        (Value.Measure.to_string right)
+  | Feature_conflict { first; second } ->
+      Printf.sprintf "feature declared with conflicting metadata: %s vs %s"
+        (describe_id first) (describe_id second)
+
+let pp fmt e = Format.pp_print_string fmt (to_string e)

@@ -1,0 +1,78 @@
+type ('s, 'a, 'b) checked = ('s, 'a, 'b) Policy.t
+
+let unit_errors ~node left right =
+  match (left, right) with
+  | Some l, Some r when not (Value.Measure.equal l r) ->
+      [ Error.Unit_mismatch { node; left = l; right = r } ]
+  | _ -> []
+
+let rec expr_errors : type s c a.
+    node:string -> (s, c, a) Expr.t -> Error.t list =
+ fun ~node e ->
+  match e with
+  | Expr.Int _ | Bool _ | Field _ | Ctx _ -> []
+  | Cmp (_, a, b) ->
+      unit_errors
+        ~node:(Printf.sprintf "%s: %s" node (Expr.to_string e))
+        (Expr.measure a) (Expr.measure b)
+      @ expr_errors ~node a @ expr_errors ~node b
+  | And (a, b) -> expr_errors ~node a @ expr_errors ~node b
+  | Or (a, b) -> expr_errors ~node a @ expr_errors ~node b
+  | Not a -> expr_errors ~node a
+
+let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
+  | Policy.Id -> []
+  | Then (p, q) -> node_errors p @ node_errors q
+  | Filter e -> expr_errors ~node:"filter" e
+  | Rank keys ->
+      List.concat_map
+        (fun (k : _ Policy.key) -> expr_errors ~node:"rank" k.expr)
+        keys
+  | Take k when k < 0 ->
+      [
+        Error.Invalid_parameter
+          {
+            node = "take";
+            reason = Printf.sprintf "count must be nonnegative, got %d" k;
+          };
+      ]
+  | Take _ -> []
+  | Greedy_pack { cost; budget } ->
+      let literal =
+        match budget with
+        | Expr.Ctx_int n when Int64.compare n 0L < 0 ->
+            [
+              Error.Invalid_parameter
+                {
+                  node = "greedy_pack";
+                  reason =
+                    Printf.sprintf "budget must be nonnegative, got %Ld" n;
+                };
+            ]
+        | Expr.Ctx_int _ | Expr.Ctx_field _ -> []
+      in
+      literal
+      @ unit_errors ~node:"greedy_pack" (Expr.measure cost)
+          (Expr.ctx_measure budget)
+      @ expr_errors ~node:"greedy_pack" cost
+
+let conflicts uses =
+  let rec go seen errs = function
+    | [] -> List.rev errs
+    | (id : Feature.Id.t) :: rest -> (
+        match List.find_opt (Feature.Id.same_name id) seen with
+        | None -> go (id :: seen) errs rest
+        | Some first when Feature.Id.equal first id -> go seen errs rest
+        | Some first ->
+            let err = Error.Feature_conflict { first; second = id } in
+            if List.exists (Error.equal err) errs then go seen errs rest
+            else go seen (err :: errs) rest)
+  in
+  go [] [] uses
+
+let policy p =
+  match node_errors p @ conflicts (Inspect.feature_uses p) with
+  | [] -> Ok p
+  | errs -> Error errs
+
+let policy_of c = c

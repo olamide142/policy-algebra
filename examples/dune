@@ -1,0 +1,9 @@
+(library
+ (name policy_algebra_examples)
+ (modules acceptance inference_requests work_allocation)
+ (libraries policy_algebra))
+
+(executables
+ (names inference_demo work_demo)
+ (modules inference_demo work_demo)
+ (libraries policy_algebra policy_algebra_examples))

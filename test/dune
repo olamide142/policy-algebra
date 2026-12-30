@@ -1,0 +1,8 @@
+(test
+ (name main)
+ (libraries
+  policy_algebra
+  policy_algebra_examples
+  alcotest
+  qcheck-core
+  qcheck-alcotest))
