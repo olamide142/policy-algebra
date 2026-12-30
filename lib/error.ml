@@ -11,6 +11,8 @@ type t =
     }
   | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
 
+(* Structural equality is safe here: errors hold only strings, integers and
+   feature metadata, never closures. *)
 let equal (a : t) (b : t) = a = b
 
 let describe_id (id : Feature.Id.t) =

@@ -1,3 +1,16 @@
+(* Typed expressions. See expr.mli for the evaluation-order and unit rules.
+
+   Both expression types are GADTs: each constructor states the value type it
+   produces (for example [Cmp] always produces [bool]), so an ill-typed
+   expression such as a Boolean used as a rank key cannot be built. In the
+   interface the types are [private]: other modules can match on them but
+   must build them with the functions below.
+
+   Functions that recurse over these types are annotated
+   [type s c a. ... -> ...] (locally abstract types). That lets each branch
+   refine ['a] differently (to [int64] for [Int], to [bool] for [Cmp]), which
+   an ordinary polymorphic annotation does not allow. *)
+
 type cmp = Lt | Le | Eq | Ge | Gt
 
 type ('s, 'a) ctx =
@@ -14,6 +27,8 @@ type ('s, 'c, 'a) t =
   | Or : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Not : ('s, 'c, bool) t -> ('s, 'c, bool) t
 
+(* Smart constructors: total, one per constructor, plus derived forms such as
+   [in_range]. Validation happens later, in [Check]. *)
 let ctx_int n = Ctx_int n
 let ctx_field f = Ctx_field f
 let int n = Int n
@@ -34,6 +49,9 @@ let or_ a b = Or (a, b)
 let not_ a = Not a
 let in_range ~lo ~hi x = And (Cmp (Le, lo, x), Cmp (Le, x, hi))
 
+(* Unit of an expression, for [Check]. Literals return [None]: they have no
+   unit of their own and adopt the unit of whatever they are compared with.
+   Boolean expressions have no unit either. *)
 let ctx_measure : type s a. (s, a) ctx -> Value.Measure.t option = function
   | Ctx_int _ -> None
   | Ctx_field f -> Some (Feature.snapshot_measure f)
@@ -69,6 +87,8 @@ let ctx_features : type s a. (s, a) ctx -> Feature.Id.t list = function
   | Ctx_int _ -> []
   | Ctx_field f -> [ Feature.snapshot_id f ]
 
+(* Every feature read, in evaluation order, with repetitions. [Check] uses the
+   repetitions to detect one name declared with different metadata. *)
 let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
   | Int _ | Bool _ -> []
   | Field f -> [ Feature.id f ]
@@ -92,6 +112,8 @@ let eval_ctx : type s a. s -> (s, a) ctx -> (a, Error.t) result =
                  candidate = None;
                }))
 
+(* Comparisons go through Int64.compare; nothing is subtracted, so no
+   comparison can overflow. *)
 let apply op x y =
   let c = Int64.compare x y in
   match op with
@@ -101,6 +123,10 @@ let apply op x y =
   | Ge -> c >= 0
   | Gt -> c > 0
 
+(* Left operand before right. [And] and [Or] short-circuit, so the right
+   operand is not evaluated, and its errors are not reported, when the left
+   one decides the result. The filter laws depend on this order (see
+   docs/algebra-laws.md, F3). [id] is used only in error messages. *)
 let rec eval : type s c a.
     s -> id:string -> c -> (s, c, a) t -> (a, Error.t) result =
  fun snap ~id cand e ->

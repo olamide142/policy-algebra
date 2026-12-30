@@ -2,6 +2,9 @@ let key_to_string (k : _ Policy.key) =
   Printf.sprintf "%s %s" (Expr.to_string k.expr)
     (match k.direction with Asc -> "asc" | Desc -> "desc")
 
+(* Structural inspection. See inspect.mli. A policy is printed as its
+   pipeline stages joined with " >> ". Nested compositions are flattened, so
+   different bracketings of the same pipeline print the same way. *)
 let rec stages : type s a b. (s, a, b) Policy.t -> string list = function
   | Policy.Id -> [ "id" ]
   | Then (p, q) -> stages p @ stages q
@@ -38,6 +41,7 @@ let rec feature_uses : type s a b. (s, a, b) Policy.t -> Feature.Id.t list =
   | Greedy_pack { cost; budget } ->
       Expr.features cost @ Expr.ctx_features budget
 
+(* Keep the first use of each feature name, in order. *)
 let features p =
   List.fold_left
     (fun acc id ->

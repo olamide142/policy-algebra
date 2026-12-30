@@ -1,5 +1,13 @@
+(* Static validation. See check.mli.
+
+   Inside this module a checked policy is just the policy. The guarantee
+   comes from the interface: [checked] is abstract there and [policy] is the
+   only function that returns one, so [Eval.run] cannot receive a policy
+   that skipped validation. *)
 type ('s, 'a, 'b) checked = ('s, 'a, 'b) Policy.t
 
+(* Units clash only when both sides declare one and they differ. A [None]
+   side (literal or Boolean) is compatible with anything. *)
 let unit_errors ~node left right =
   match (left, right) with
   | Some l, Some r when not (Value.Measure.equal l r) ->
@@ -20,6 +28,8 @@ let rec expr_errors : type s c a.
   | Or (a, b) -> expr_errors ~node a @ expr_errors ~node b
   | Not a -> expr_errors ~node a
 
+(* Collects every structural error in the policy rather than stopping at the
+   first, so that a user sees all problems at once. *)
 let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
   | Policy.Id -> []
   | Then (p, q) -> node_errors p @ node_errors q
@@ -60,6 +70,9 @@ let rec node_errors : type s a b. (s, a, b) Policy.t -> Error.t list = function
           (Expr.ctx_measure budget)
       @ expr_errors ~node:"greedy_pack" cost
 
+(* One error per conflicting pair: [seen] keeps the first declaration of each
+   name; a later use with the same name but different metadata is reported
+   against it, once. *)
 let conflicts uses =
   let rec go seen errs = function
     | [] -> List.rev errs

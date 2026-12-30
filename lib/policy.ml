@@ -1,3 +1,12 @@
+(* Typed, symbolic decision policies. See policy.mli.
+
+   The type parameters are (snapshot, input, output). [Then] composes only
+   when the first policy's output type is the second's input type, which is
+   how shape errors become type errors. Collection types appear in the
+   indices, which is why they are declared injective ([type !'c t]): the
+   compiler must be able to conclude ['c = 'd] from
+   ['c Candidate_set.t = 'd Candidate_set.t]. *)
+
 type direction = Ranked.direction = Asc | Desc
 type ('s, 'c) key = { direction : direction; expr : ('s, 'c, int64) Expr.t }
 
@@ -24,6 +33,10 @@ let asc expr = { direction = Asc; expr }
 let desc expr = { direction = Desc; expr }
 let rank keys = Rank keys
 let take k = Take k
+
+(* [first] is written as a constructor application, not [take 1], on purpose:
+   a constructor applied to a value is generalizable under OCaml's value
+   restriction, so [first] stays polymorphic in the candidate type. *)
 let first = Take 1
 let best keys = Best keys
 let greedy_pack ~cost ~budget = Greedy_pack { cost; budget }

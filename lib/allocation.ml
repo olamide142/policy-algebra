@@ -2,6 +2,12 @@ type decision =
   | Selected of { cost : int64 }
   | Skipped of { cost : int64; remaining : int64 }
 
+(* Single-resource greedy allocations. See allocation.mli.
+
+   Only [budget] and [remaining] are stored; [used] is derived as
+   [budget - remaining], so [used + remaining = budget] holds by
+   construction. [decisions] records one entry per ranked candidate, in scan
+   order, for diagnostics and for [verify]. *)
 type 'c t = {
   budget : int64;
   remaining : int64;
@@ -9,6 +15,11 @@ type 'c t = {
   decisions : (string * decision) list;
 }
 
+(* README section 7.4. Loop invariant: 0 <= remaining <= budget. A candidate
+   is accepted only when 0 <= c <= remaining, so [remaining - c] can neither
+   go negative nor overflow. The scan never stops early: every candidate's
+   cost is evaluated, so a missing or negative cost is reported even when the
+   budget is already exhausted. *)
 let greedy_pack ~budget ~cost ranked =
   if Int64.compare budget 0L < 0 then Error (Error.Negative_budget budget)
   else
@@ -44,6 +55,10 @@ let selected t = t.selected
 let ids t = List.map (fun (e : _ Candidate_set.entry) -> e.id) t.selected
 let decisions t = t.decisions
 
+(* Independent re-check of the invariants from the stored data alone: the
+   selected costs (summed with overflow checking) equal [used], the
+   selected ids match the [Selected] entries of the log, and no id repeats.
+   Tests call this on every generated allocation. *)
 let verify t =
   let nonneg x = Int64.compare x 0L >= 0 in
   let selected_costs =

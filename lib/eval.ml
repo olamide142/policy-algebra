@@ -1,3 +1,10 @@
+(* Pure reference interpreter. See eval.mli.
+
+   One function, [go], interprets every policy. It takes an [emit] callback
+   for trace steps: [run] passes a no-op, and [run_traced] passes one that
+   collects them into a local list. The decision logic is therefore the same
+   with or without tracing. *)
+
 type step =
   | Filtered of { predicate : string; decisions : (string * bool) list }
   | Ranked_by of { keys : string; order : string list }
@@ -11,6 +18,8 @@ type step =
       remaining : int64;
     }
 
+(* Evaluate one candidate's rank keys, left to right, stopping at the first
+   error. *)
 let eval_keys snap (e : _ Candidate_set.entry) keys =
   let rec loop acc = function
     | [] -> Ok (List.rev acc)
@@ -21,12 +30,19 @@ let eval_keys snap (e : _ Candidate_set.entry) keys =
   in
   loop [] keys
 
+(* Record a trace step only when a stage succeeds. On failure, the steps
+   already recorded are those of the stages that completed. *)
 let emit_on_ok emit to_step = function
   | Ok v ->
       emit (to_step v);
       Ok v
   | Error err -> Error err
 
+(* Matching a GADT constructor refines the input and output types. In the
+   [Filter] branch the compiler knows [a = c Candidate_set.t], so [input] can
+   be passed to Candidate_set.filter. Each branch delegates to the
+   collection module that owns the invariant, so the interpreter itself never
+   constructs a collection. *)
 let rec go : type s a b.
     (step -> unit) -> (s, a, b) Policy.t -> s -> a -> (b, Error.t) result =
  fun emit p snap input ->
@@ -74,6 +90,8 @@ let rec go : type s a b.
               keys = String.concat ", " (List.map Inspect.key_to_string keys);
               selected = Selection.ids s;
             })
+  (* The budget is a context expression: evaluated once per evaluation, from
+     the snapshot alone, before the scan. *)
   | Greedy_pack { cost; budget } -> (
       match Expr.eval_ctx snap budget with
       | Error err -> Error err
@@ -94,6 +112,7 @@ let rec go : type s a b.
 let run checked snap input =
   go (fun _ -> ()) (Check.policy_of checked) snap input
 
+(* The step list is a local reference created per call, never shared. *)
 let run_traced checked snap input =
   let steps = ref [] in
   let emit s = steps := s :: !steps in

@@ -1,3 +1,10 @@
+(* Typed feature keys. See feature.mli.
+
+   A feature is metadata ([Id.t]) plus a getter closure. The closure is kept
+   out of [Id.t] on purpose: identity, equality and printing use only the
+   metadata, so a policy can later be serialized or compared without
+   comparing functions. *)
+
 type scope = Candidate | Snapshot
 
 module Id = struct
@@ -12,6 +19,8 @@ module Id = struct
   let same_name a b =
     String.equal a.namespace b.namespace && String.equal a.name b.name
 
+  (* Full equality: same name and same declared scope, type and unit. [Check]
+     reports a conflict when two uses share a name but differ here. *)
   let equal a b =
     same_name a b && a.scope = b.scope && String.equal a.ty b.ty
     && Value.Measure.equal a.measure b.measure
@@ -19,6 +28,8 @@ module Id = struct
   let to_string t = t.namespace ^ "." ^ t.name
 end
 
+(* The value type ['a] appears only in the getter's result. The getter returns
+   [None] for a missing value; the evaluator turns that into an error. *)
 type ('s, 'c, 'a) t = { id : Id.t; get : 's -> 'c -> 'a option }
 type ('s, 'a) snapshot = { sid : Id.t; sget : 's -> 'a option }
 

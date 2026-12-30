@@ -1,3 +1,6 @@
+(* Named policies: each is a composition of generic primitives, with no
+   domain knowledge. The README section 3.2 definitions, made executable. *)
+
 open Policy
 
 type ('s, 'c) expr = ('s, 'c, int64) Expr.t
