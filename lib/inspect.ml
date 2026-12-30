@@ -101,3 +101,25 @@ let features p =
     (fun acc id ->
       if List.exists (Feature.Id.same_name id) acc then acc else acc @ [ id ])
     [] (feature_uses p)
+
+let aggregate_streams : type s c. (s, c) Policy.aggregate -> string list =
+  function
+  | Policy.Count -> []
+  | Sum e -> Expr.streams e
+  | Min_or (e, d) | Max_or (e, d) -> Expr.streams e @ Expr.streams d
+
+let rec streams : type s a b. (s, a, b) Policy.t -> string list = function
+  | Policy.Id | Take _ | Fst | Snd | Accept | Reject _ -> []
+  | Then (p, q) -> streams p @ streams q
+  | Both (p, q) -> streams p @ streams q
+  | Filter e -> Expr.streams e
+  | Guard e -> Expr.streams e
+  | Compute e -> Expr.streams e
+  | Rank keys ->
+      List.concat_map (fun (k : _ Policy.key) -> Expr.streams k.expr) keys
+  | Best keys ->
+      List.concat_map (fun (k : _ Policy.key) -> Expr.streams k.expr) keys
+  | Greedy_pack { cost; budget } -> Expr.streams cost @ Expr.streams budget
+  | If (c, p, q) -> Expr.streams c @ streams p @ streams q
+  | Aggregate (_, agg) -> aggregate_streams agg
+  | Require (_, agg, _, k) -> aggregate_streams agg @ Expr.streams k

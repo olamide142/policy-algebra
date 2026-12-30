@@ -61,12 +61,16 @@ let check p =
 
 let ( let* ) = Result.bind
 
-let step c ~memory snapshot candidates =
+let step_delta c ~memory snapshot candidates =
   let env = Env.before snapshot memory in
   let* decision = Eval.run c.decide_checked env candidates in
   let env = Env.after env (c.policy.observe decision) in
-  let* memory = Transition.apply env c.policy.transition in
-  Ok (decision, memory)
+  let* d = Transition.delta env c.policy.transition in
+  Ok (decision, d)
+
+let step c ~memory snapshot candidates =
+  let* decision, d = step_delta c ~memory snapshot candidates in
+  Ok (decision, Transition.commit memory d)
 
 let simulate c ~init steps =
   let rec go i memory acc = function
@@ -82,6 +86,33 @@ let simulate c ~init steps =
 (* An event is applied like a decision's transition, with the involved
    candidates standing in for the selection. No decision is evaluated, so
    nothing here can read a decision. *)
-let react c ~memory snapshot events =
+let react_delta c ~memory snapshot events =
   let env = Env.after (Env.before snapshot memory) (Outcome.of_set events) in
-  Transition.apply env c.policy.on_event
+  Transition.delta env c.policy.on_event
+
+let react c ~memory snapshot events =
+  let* d = react_delta c ~memory snapshot events in
+  Ok (Transition.commit memory d)
+
+let of_pure ~observe p =
+  make
+    ~decide:(Policy.map_snapshot (fun (env : _ Env.t) -> env.snapshot) p)
+    ~observe ~transition:Transition.unchanged
+
+let reads p =
+  List.sort_uniq String.compare
+    (List.filter_map Env.memory_cell (Inspect.features p.decide)
+    @ Transition.reads p.transition
+    @ Transition.reads p.on_event)
+
+let writes p =
+  List.sort_uniq String.compare
+    (Transition.writes p.transition @ Transition.writes p.on_event)
+
+let streams p =
+  List.sort_uniq String.compare
+    (Inspect.streams p.decide
+    @ Transition.streams p.transition
+    @ Transition.streams p.on_event)
+
+let policy_of c = c.policy

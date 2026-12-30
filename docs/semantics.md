@@ -56,6 +56,8 @@ Let `M` be the members of the input: every candidate of a set or ranking, the se
 `Proposal.make ~version P s x` evaluates the context expression `version` against `s`, then `P` (traced). It records the version, `P`'s printed form and read set, the decision and the trace. `Proposal.validate ~current_version` fails with `Stale_snapshot` unless the versions are equal.
 
 ## Stateful policies
+The formal semantics of memory updates and of composing stateful policies (deltas, `seq` and `par`, laws and counterexamples) is in [stateful-semantics.md](stateful-semantics.md). This section summarizes one policy's step.
+
 A stateful policy is `(decide, observe, transition)`. One step, from snapshot `s`, candidates `X` and memory `m`:
 1. evaluate `decide` over `Env.before s m`, giving the decision `y` (an error stops the step);
 2. compute `o = observe y`; the summarizers give the selected candidates in decision order, and `accepted` (false only for a rejected verdict);

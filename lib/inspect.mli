@@ -16,3 +16,6 @@ val features : ('s, 'a, 'b) Policy.t -> Feature.Id.t list
 (** The required features (read set): first occurrence of each name. This is a
     syntactic over-approximation; a short-circuited branch may not be read on a
     given input. *)
+
+val streams : ('s, 'a, 'b) Policy.t -> string list
+(** Random streams drawn from ({!Expr.uniform}), with repetitions. *)

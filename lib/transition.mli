@@ -1,15 +1,27 @@
-(** Symbolic memory transitions.
+(** Symbolic memory transitions and their delta semantics
+    ([docs/stateful-semantics.md], ADR 0012).
 
-    A transition computes a stateful policy's next memory from the environment
-    {e after} the decision: snapshot, pre-step memory and outcome.
+    A transition computes a {e delta}: a finite map from memory cells to new
+    values. A cell is a register, or one entry [t[id]] of a table. The delta is
+    computed from the environment (snapshot, memory, outcome) without changing
+    anything. {!apply} then commits it to the memory.
 
-    {b Simultaneous semantics.} Every right-hand side is evaluated against the
-    pre-step memory; then all writes are applied. The order of transitions
-    inside {!all} therefore does not matter. Writing the same cell twice in one
-    step is {!Error.Conflicting_write}; only writes that actually happen count,
-    so exclusive {!when_} branches may target the same cell.
+    - [set r e] writes [r]; [set_each t e] writes [t[x]] for every selected
+      candidate [x]; [when_ c t] is [t] if [c] holds, otherwise nothing.
+    - {b Simultaneous} [all [t1; ...; tn]]: every [ti] reads the same memory;
+      the deltas are combined by disjoint union, and a cell written by two of
+      them is {!Error.Conflicting_write}. Only writes that happen count, so
+      exclusive [when_] branches may share a cell.
+    - {b Sequential} [seq t1 t2]: [t2] reads the memory as updated by [t1]'s
+      delta; where both write a cell, [t2]'s write wins.
 
-    Errors evaluating a right-hand side stop the step; no write is applied. *)
+    Right-hand sides are evaluated left to right; the first error stops the
+    transition and no write is applied (atomicity). In [all], evaluation errors
+    are reported before conflicts.
+
+    Memory accessors are assumed to be lawful lenses: reading a cell returns the
+    last value written to it, and writing one cell leaves the others unchanged
+    ({!Memory}). *)
 
 type ('s, 'm, 'c) env = ('s, 'm, 'c) Env.t
 
@@ -22,9 +34,10 @@ type ('s, 'm, 'c) t = private
       -> ('s, 'm, 'c) t
   | When : (('s, 'm, 'c) env, bool) Expr.ctx * ('s, 'm, 'c) t -> ('s, 'm, 'c) t
   | All : ('s, 'm, 'c) t list -> ('s, 'm, 'c) t
+  | Seq : ('s, 'm, 'c) t * ('s, 'm, 'c) t -> ('s, 'm, 'c) t
 
 val unchanged : ('s, 'm, 'c) t
-(** [all []]: memory is left as it was. *)
+(** [all []]: the empty delta. *)
 
 val set :
   'm Memory.register -> (('s, 'm, 'c) env, int64) Expr.ctx -> ('s, 'm, 'c) t
@@ -38,12 +51,57 @@ val when_ :
   (('s, 'm, 'c) env, bool) Expr.ctx -> ('s, 'm, 'c) t -> ('s, 'm, 'c) t
 
 val all : ('s, 'm, 'c) t list -> ('s, 'm, 'c) t
+(** Simultaneous composition. *)
+
+val seq : ('s, 'm, 'c) t -> ('s, 'm, 'c) t -> ('s, 'm, 'c) t
+(** Sequential composition. *)
+
 val to_string : ('s, 'm, 'c) t -> string
+(** Simultaneous parts are joined by ["; "], sequential ones by [" then "], with
+    parentheses around nested compositions. *)
+
 val features : ('s, 'm, 'c) t -> Feature.Id.t list
+val streams : ('s, 'm, 'c) t -> string list
+
+(** {1 Static read and write sets}
+
+    Over-approximations, at the granularity of cell names: a table counts as one
+    cell. They are what the composition laws' side conditions use (sufficient,
+    not necessary). *)
+
+val reads : ('s, 'm, 'c) t -> string list
+(** Memory cells any right-hand side or condition may read. Sorted, unique. *)
+
+val writes : ('s, 'm, 'c) t -> string list
+(** Memory cells it may write. Sorted, unique. *)
 
 val errors : ('s, 'm, 'c) t -> Error.t list
 (** Static checks: each right-hand side's unit must match its cell's unit (a
     literal adopts it), and expressions must pass {!Check.expr}. *)
 
+(** {1 Deltas} *)
+
+type 'm delta
+(** A finite map from cells to pending writes, in write order. *)
+
+val empty : 'm delta
+
+val delta : ('s, 'm, 'c) env -> ('s, 'm, 'c) t -> ('m delta, Error.t) result
+(** The delta of a transition. The environment must carry an outcome. *)
+
+val union : 'm delta -> 'm delta -> ('m delta, Error.t) result
+(** Disjoint union ([⊎]): {!Error.Conflicting_write} on the first cell of the
+    second delta that the first also writes. *)
+
+val override : 'm delta -> 'm delta -> 'm delta
+(** [override d1 d2] ([d1 ▷ d2]): both deltas' writes, [d2]'s winning where both
+    write a cell. *)
+
+val commit : 'm -> 'm delta -> 'm
+(** [m ⊕ d]: apply the writes. *)
+
+val cells : 'm delta -> string list
+(** The cells written, in write order, e.g. ["tat"], ["count[x]"]. *)
+
 val apply : ('s, 'm, 'c) env -> ('s, 'm, 'c) t -> ('m, Error.t) result
-(** The next memory. The environment must carry an outcome. *)
+(** [commit memory (delta env t)]. *)

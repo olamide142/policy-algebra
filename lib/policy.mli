@@ -175,3 +175,9 @@ val require :
 (** An aggregate guard: [require m agg op k] accepts its input unchanged iff
     [agg op k] holds, and otherwise rejects it with no violations. E.g.
     [require Of_selection Count Ge (Expr.int 3L)]: "at least 3 selected". *)
+
+val map_snapshot : ('u -> 's) -> ('s, 'a, 'b) t -> ('u, 'a, 'b) t
+(** [map_snapshot f p] is [p] with every expression reading its snapshot through
+    [f] ({!Expr.map_snapshot}). Evaluating it on [u] is evaluating [p] on [f u].
+    Used to embed a pure policy in a stateful environment ({!Stateful.of_pure}).
+*)

@@ -106,6 +106,9 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 ## Stateful laws
 
+Composition laws for stateful policies (T1–T8, P1–P6, counterexamples C9–C11, randomness R1–R2), with proofs, are in [stateful-semantics.md](stateful-semantics.md). The laws below concern individual examples.
+
+
 | # | Law | Test |
 |---|---|---|
 | ST1 | `simulate` is deterministic: equal inputs give equal histories | `ST1` |

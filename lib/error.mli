@@ -32,6 +32,9 @@ type t =
   | Stale_snapshot of { proposed : int64; current : int64 }
       (** A proposal was made against an older snapshot version than the current
           authoritative one. *)
+  | Shared_stream of { stream : string }
+      (** Two composed components draw from the same random stream
+          ({!Compose.check}). *)
   | Conflicting_write of { cell : string }
       (** One memory cell was written twice in one transition step. *)
   | Outcome_read_in_decision of { feature : string }

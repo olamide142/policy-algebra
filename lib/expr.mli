@@ -149,6 +149,15 @@ val to_string : ('s, 'c, 'a) t -> string
 val features : ('s, 'c, 'a) t -> Feature.Id.t list
 (** Every feature read, in evaluation order, with repetitions. *)
 
+val streams : ('s, 'c, 'a) t -> string list
+(** The random streams drawn from ({!uniform}), with repetitions. *)
+
+val map_snapshot : ('t -> 's) -> ('s, 'c, 'a) t -> ('t, 'c, 'a) t
+(** [map_snapshot f e] reads every feature of [e] from a larger context ['t]
+    through [f] ({!Feature.contramap}); identities, units and structure are
+    unchanged, and [eval (f t) e = eval t (map_snapshot f e)]. Used to embed
+    pure policies in stateful environments. *)
+
 (** {1 Evaluation} *)
 
 val eval : 's -> id:string -> 'c -> ('s, 'c, 'a) t -> ('a, Error.t) result

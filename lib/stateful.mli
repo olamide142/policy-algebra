@@ -73,3 +73,51 @@ val react :
 (** [react c ~memory s events] applies [on_event] for the events (candidates
     involved, in order), against [memory] and snapshot [s]. Same simultaneous
     semantics and errors as a decision's transition. *)
+
+(** {1 Pure policies as stateful ones} *)
+
+val of_pure :
+  observe:('b -> 'c Outcome.t) ->
+  ('s, 'c Candidate_set.t, 'b) Policy.t ->
+  ('s, 'm, 'c, 'b) t
+(** A pure policy embedded in the stateful setting: it reads the snapshot only
+    ({!Policy.map_snapshot}), and its transitions are [unchanged]. It reads and
+    writes no memory, so it is non-interfering with every other policy (law P4).
+*)
+
+(** {1 Static analysis}
+
+    Memory cells, as in {!Transition.reads}: over-approximations at cell-name
+    granularity. *)
+
+val reads : ('s, 'm, 'c, 'b) t -> string list
+(** Cells read by the decision, the transition or the event transition. *)
+
+val writes : ('s, 'm, 'c, 'b) t -> string list
+(** Cells written by the transition or the event transition. *)
+
+val streams : ('s, 'm, 'c, 'b) t -> string list
+(** Random streams drawn from anywhere in the policy. Sorted, unique. *)
+
+val policy_of : ('s, 'm, 'c, 'b) checked -> ('s, 'm, 'c, 'b) t
+(** The policy a checked policy was built from. *)
+
+(** {1 Deltas}
+
+    Used by {!Compose}. *)
+
+val step_delta :
+  ('s, 'm, 'c, 'b) checked ->
+  memory:'m ->
+  's ->
+  'c Candidate_set.t ->
+  ('b * 'm Transition.delta, Error.t) result
+(** The decision and the delta of its transition, uncommitted. [step] is this
+    followed by {!Transition.commit}. *)
+
+val react_delta :
+  ('s, 'm, 'c, 'b) checked ->
+  memory:'m ->
+  's ->
+  'c Candidate_set.t ->
+  ('m Transition.delta, Error.t) result

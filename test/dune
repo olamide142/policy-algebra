@@ -18,6 +18,7 @@
   %{cmi:../lib/allocation}
   %{cmi:../lib/candidate_set}
   %{cmi:../lib/check}
+  %{cmi:../lib/compose}
   %{cmi:../lib/error}
   %{cmi:../lib/env}
   %{cmi:../lib/eval}

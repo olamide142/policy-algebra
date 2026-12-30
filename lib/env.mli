@@ -22,6 +22,10 @@ val before : 's -> 'm -> ('s, 'm, 'c) t
 val after : ('s, 'm, 'c) t -> 'c Outcome.t -> ('s, 'm, 'c) t
 (** The environment for the transition. *)
 
+val with_memory : ('s, 'm, 'c) t -> 'm -> ('s, 'm, 'c) t
+(** The same snapshot and outcome over different memory: used by sequential
+    composition, where a later part reads an earlier part's writes. *)
+
 (** {1 Domain features} *)
 
 val lift : ('s, 'c, 'a) Feature.t -> (('s, 'm, 'c) t, 'c, 'a) Feature.t
@@ -62,3 +66,7 @@ val was_selected : id:('c -> string) -> (('s, 'm, 'c) t, 'c, bool) Feature.t
 (** Whether this candidate was selected by the decision. *)
 
 val is_outcome_feature : Feature.Id.t -> bool
+
+val memory_cell : Feature.Id.t -> string option
+(** The memory cell (register or table name) a feature reads, if it is a memory
+    feature. Used for static read sets. *)

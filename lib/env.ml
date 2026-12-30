@@ -13,6 +13,7 @@ type ('s, 'm, 'c) t = {
 
 let before snapshot memory = { snapshot; memory; outcome = None }
 let after env o = { env with outcome = Some o }
+let with_memory env memory = { env with memory }
 let lift f = Feature.contramap (fun env -> env.snapshot) f
 let lift_snapshot f = Feature.contramap_snapshot (fun env -> env.snapshot) f
 
@@ -51,6 +52,9 @@ let was_selected ~id =
   Feature.candidate ~namespace:outcome_namespace ~name:"was_selected"
     ~ty:Value.Bool ~measure:Unitless (fun env c ->
       Option.map (fun o -> List.mem (id c) (Outcome.selected_ids o)) env.outcome)
+
+let memory_cell (id : Feature.Id.t) =
+  if String.equal id.namespace "memory" then Some id.name else None
 
 let is_outcome_feature (id : Feature.Id.t) =
   String.equal id.namespace outcome_namespace

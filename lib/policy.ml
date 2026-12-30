@@ -88,3 +88,40 @@ let sum m e = Aggregate (m, Sum e)
 let min_of m e ~if_empty = Aggregate (m, Min_or (e, if_empty))
 let max_of m e ~if_empty = Aggregate (m, Max_or (e, if_empty))
 let require m agg op k = Require (m, agg, op, k)
+
+(* Rebuild every node with its expressions reading from a larger context.
+   Structure, keys, counts and reasons are unchanged. *)
+let map_key f (k : _ key) =
+  { direction = k.direction; expr = Expr.map_snapshot f k.expr }
+
+let map_aggregate : type s u c. (u -> s) -> (s, c) aggregate -> (u, c) aggregate
+    =
+ fun f -> function
+  | Count -> Count
+  | Sum e -> Sum (Expr.map_snapshot f e)
+  | Min_or (e, d) -> Min_or (Expr.map_snapshot f e, Expr.map_snapshot f d)
+  | Max_or (e, d) -> Max_or (Expr.map_snapshot f e, Expr.map_snapshot f d)
+
+let rec map_snapshot : type s u a b. (u -> s) -> (s, a, b) t -> (u, a, b) t =
+ fun f -> function
+  | Id -> Id
+  | Then (p, q) -> Then (map_snapshot f p, map_snapshot f q)
+  | Filter e -> Filter (Expr.map_snapshot f e)
+  | Rank keys -> Rank (List.map (map_key f) keys)
+  | Take k -> Take k
+  | Best keys -> Best (List.map (map_key f) keys)
+  | Greedy_pack { cost; budget } ->
+      Greedy_pack
+        { cost = Expr.map_snapshot f cost; budget = Expr.map_snapshot f budget }
+  | If (c, p, q) ->
+      If (Expr.map_snapshot f c, map_snapshot f p, map_snapshot f q)
+  | Both (p, q) -> Both (map_snapshot f p, map_snapshot f q)
+  | Fst -> Fst
+  | Snd -> Snd
+  | Guard e -> Guard (Expr.map_snapshot f e)
+  | Accept -> Accept
+  | Reject r -> Reject r
+  | Compute e -> Compute (Expr.map_snapshot f e)
+  | Aggregate (m, agg) -> Aggregate (m, map_aggregate f agg)
+  | Require (m, agg, op, k) ->
+      Require (m, map_aggregate f agg, op, Expr.map_snapshot f k)

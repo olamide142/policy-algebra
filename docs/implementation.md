@@ -35,7 +35,7 @@ A **stateful** policy (`Stateful`, [ADR 0006](adr/0006-stateful-policies.md)) wr
  Env.after env outcome ───────► Transition.apply ──► proposed next memory ◄────┘
 ```
 
-`Stateful.step` returns `(decision, proposed memory)`; the caller decides whether to keep the memory. `Stateful.simulate` is the reference loop that always keeps it. `Stateful.react` applies the policy's `on_event` transition to an event, such as a cache access, with no decision ([ADR 0008](adr/0008-event-transitions.md)).
+`Stateful.step` returns `(decision, proposed memory)`; the caller decides whether to keep the memory. `Stateful.simulate` is the reference loop that always keeps it. `Stateful.react` applies the policy's `on_event` transition to an event, such as a cache access, with no decision ([ADR 0008](adr/0008-event-transitions.md)). Transitions denote *deltas* that are committed separately. `Compose.par` (union, conflicts are errors) and `Compose.seq` (the second reads the first's writes) combine whole stateful policies; the formal semantics and laws are in [stateful-semantics.md](stateful-semantics.md) ([ADR 0012](adr/0012-stateful-composition.md)).
 
 ## 2. Module map
 
@@ -87,7 +87,7 @@ graph TD
 | Semantics | `Eval` | the reference interpreter and trace |
 | Boundary | `Proposal` | decisions stamped with snapshot version and read set; staleness check |
 | Library | `Named`, `Rewrite` | named policies; law-justified transformations |
-| State | `Memory`, `Outcome`, `Env`, `Transition`, `Stateful` | declared memory cells; decision summaries; the stateful environment and its features; symbolic transitions; step and reference simulator |
+| State | `Memory`, `Outcome`, `Env`, `Transition`, `Stateful`, `Compose` | declared memory cells; decision summaries; the stateful environment and its features; symbolic transitions and their deltas; step and reference simulator; composition of stateful policies |
 
 Dependencies point one way. No core module imports an example, and nothing in `lib/` knows what a request, job, memory or money is.
 
@@ -171,6 +171,9 @@ Every law, rewrite and check of the stateless algebra therefore applies to the d
 | A decision never reads its own outcome | `Stateful.check`; outcome features are `None` while deciding | `decision may not read outcome` |
 | A register write is snapshot-only | `Transition.set` takes a context expression | `compile_fail/set_from_candidate.ml` |
 | Same inputs, same history | `Stateful.simulate` is pure | `ST1` |
+| Composite steps are atomic, and conflicts are errors | `Transition.union`; `Compose.step_delta` commits once | `C10`, `T4`, `P1` |
+| Sequential and simultaneous composition agree on non-interfering parts | `Transition.reads` / `writes`, `Compose.non_interfering` | `T5`, `P3` (laws in [stateful-semantics.md](stateful-semantics.md)) |
+| Composed components draw independent randomness | `Compose.check` (`Shared_stream`) | `R1` |
 | An aggregate ranges over the right members and handles the empty case explicitly | `Policy.members` witness; `Min_or`/`Max_or` defaults | `AG1`, `compile_fail/count_wrong_members.ml` |
 | An aggregate guard never changes its input | `Eval.go` (`Require` case) | `AG3` |
 | Randomness is explicit and reproducible | `Expr.uniform` takes a context-expression seed; `Value.uniform` is stateless and specified | `RNG1`, known answers, `bandit replay is deterministic` |
@@ -217,6 +220,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | Randomness | `test/random_tests.ml` | known-answer vectors, range, bias, uniformity, independence (RNG1–RNG4), epsilon-greedy and bandit learning (EG1–EG4) |
 | Aggregates | `test/aggregate_tests.ml` | aggregates against references (AG1, AG2), aggregate guards (AG3), quorum (QU1), unit checks, allocations |
 | Numeric decisions | `test/numeric_tests.ml` | `compute` (N1, C8, trace), transitions reading the output, PID against a reference (PID1, PID2), autoscaler agreement (AS2) |
+| Composition | `test/stateful_laws.ml` | transition laws T1–T8 and policy laws P1–P6 on random transitions with errors and conflicts; counterexamples C9–C11; randomness R1–R2 |
 | Events | `test/cache_tests.ml` | `react`, and LRU/LFU caches against reference caches (CA1, CA2) |
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
@@ -234,7 +238,7 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after Phase 5g)
+## 9. Known limitations (after Phase 6a)
 
 - **Missing:**
   - no fixed-point or rational type, and no exact `a × b / c` with a wide intermediate (ADR 0007);
@@ -250,4 +254,5 @@ When changing core code, also check that the tests can fail: temporarily break t
   - `Proposal.validate` checks only the snapshot version; a proposal does not yet carry a stateful step's proposed memory;
   - conflict detection in a transition is quadratic in the number of writes.
 - **External review:** findings and their status are tracked in [review-notes.md](review-notes.md).
-- **Assumed, not checked:** purity of adapter getters and memory accessors; memory setters return a new value rather than mutating.
+- **Assumed, not checked:** purity of adapter getters and memory accessors; memory accessors are lawful lenses (read your write, independent cells, last write wins); setters return a new value rather than mutating.
+- **Static analysis is coarse:** read and write sets are per cell name (a table is one cell), so the composition laws' side conditions are sufficient, not necessary.

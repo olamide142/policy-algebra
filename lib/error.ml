@@ -14,6 +14,7 @@ type t =
   | Invalid_bound of { expr : string; candidate : string option; bound : int64 }
   | Division_by_zero of { expr : string; candidate : string option }
   | Stale_snapshot of { proposed : int64; current : int64 }
+  | Shared_stream of { stream : string }
   | Conflicting_write of { cell : string }
   | Outcome_read_in_decision of { feature : string }
 
@@ -56,6 +57,11 @@ let to_string = function
       Printf.sprintf "division by zero in %s for candidate %S" expr c
   | Division_by_zero { expr; candidate = None } ->
       Printf.sprintf "division by zero in %s" expr
+  | Shared_stream { stream } ->
+      Printf.sprintf
+        "random stream %S is used by two composed components (their draws \
+         would be correlated)"
+        stream
   | Conflicting_write { cell } ->
       Printf.sprintf "memory cell %s written twice in one step" cell
   | Outcome_read_in_decision { feature } ->

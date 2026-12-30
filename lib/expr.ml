@@ -155,6 +155,33 @@ let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
   | Not a -> features a
   | Uniform { seed; bound; _ } -> features seed @ features bound
 
+let rec streams : type s c a. (s, c, a) t -> string list = function
+  | Int _ | Bool _ | Field _ | Snapshot _ -> []
+  | Ctx e -> streams e
+  | Arith (_, a, b) -> streams a @ streams b
+  | Cmp (_, a, b) -> streams a @ streams b
+  | And (a, b) -> streams a @ streams b
+  | Or (a, b) -> streams a @ streams b
+  | Not a -> streams a
+  | Uniform { seed; stream; bound } -> (stream :: streams seed) @ streams bound
+
+(* Structure-preserving: only the features' snapshot accessor changes. *)
+let rec map_snapshot : type s u c a. (u -> s) -> (s, c, a) t -> (u, c, a) t =
+ fun f -> function
+  | Int n -> Int n
+  | Bool b -> Bool b
+  | Field k -> Field (Feature.contramap f k)
+  | Snapshot k -> Snapshot (Feature.contramap_snapshot f k)
+  | Ctx e -> Ctx (map_snapshot f e)
+  | Arith (op, a, b) -> Arith (op, map_snapshot f a, map_snapshot f b)
+  | Cmp (op, a, b) -> Cmp (op, map_snapshot f a, map_snapshot f b)
+  | And (a, b) -> And (map_snapshot f a, map_snapshot f b)
+  | Or (a, b) -> Or (map_snapshot f a, map_snapshot f b)
+  | Not a -> Not (map_snapshot f a)
+  | Uniform { seed; stream; bound } ->
+      Uniform
+        { seed = map_snapshot f seed; stream; bound = map_snapshot f bound }
+
 (* Comparisons go through Int64.compare; nothing is subtracted, so no
    comparison can overflow. *)
 let compare_with op x y =

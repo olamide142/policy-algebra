@@ -31,6 +31,8 @@ let () =
       ("event laws", Cache_tests.properties);
       ("arithmetic example laws", Arith_examples.properties);
       ("stateful", Stateful_tests.unit_tests);
+      ("composition counterexamples", Stateful_laws.unit_tests);
+      ("composition laws", Stateful_laws.properties);
       ("stateful properties", Stateful_tests.properties);
       ( "operator laws",
         List.map (QCheck_alcotest.to_alcotest ~rand) Operator_laws.all );
