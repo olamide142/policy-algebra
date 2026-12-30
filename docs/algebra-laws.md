@@ -1,8 +1,8 @@
 # Algebra laws (v0.1)
 
-Laws of the restricted algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
+Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
 
-Property tests are **evidence, not proof**. Each law below has a proof sketch against the reference semantics and, where it matters, a test name in `test/law_properties.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
+Property tests are **evidence, not proof**. Each law below has a proof sketch against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
 
 ## Equivalence
 
@@ -35,6 +35,14 @@ A predicate is **total** on `(s, X)` if it evaluates without error for every can
 | R1 | `rank ks >>> take 1 ≡ best ks` | ≡ | none | `R1` |
 | R2 | `rank ks` is invariant under permutation of the input | ≡ on `Ok` | keys total | `9` |
 | B1 | disjoint budget shares compose (see [feasibility.md](feasibility.md)) | — | `b₁ + b₂ ≤ B` | `B1` |
+| AR | `add`/`sub` are exact or report `Overflow`; `min`/`max` never fail | — | none | `AR1`–`AR3` |
+| IF1 | `if_ true_ P Q ≡ P` | ≡ | none | `IF1` |
+| IF2 | `if_ false_ P Q ≡ Q` | ≡ | none | `IF2` |
+| IF3 | `if_ c P P ≡ P` | ≡ | `c` total | `IF3`; non-law `C7` otherwise |
+| PR1 | `both P Q >>> fst_ ≡ P` | ≡ | `Q` total | `PR1` |
+| PR2 | `both P Q >>> snd_ ≡ Q` | ≡ | `P` total | `PR2` |
+| PT1 | `partition p` = (`filter p`, `filter (not p)`), with the same first error as `filter p` | ≡ | purity | `PT1` |
+| G1 | `S >>> guard p` returns `S` unchanged, `Accepted` iff every candidate of `S` satisfies `p`, and otherwise lists exactly the violators | — | none | `G1` |
 
 ### Proof sketches
 
@@ -58,6 +66,16 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 **R2.** The final ID comparison makes the comparator a strict total order on any candidate set, because IDs are distinct. The sorted sequence of a finite set under a strict total order is unique, so it does not depend on the input order (and `stable_sort`'s stability is irrelevant).
 
+**AR.** `Value.checked_add` and `checked_sub` detect overflow from the signs of the operands and the wrapped result. The tests compare them with an independent formulation (`x > max_int - y` for `y > 0`, and so on) on edge values.
+
+**IF1–IF3.** `If` evaluates its condition, then exactly one branch. A literal condition cannot fail, so IF1 and IF2 hold exactly. For IF3, both branches are `P`, so the result is `⟦P⟧` whenever the condition evaluates. If the condition can fail, `if_ c P P` fails where `P` alone succeeds (C7).
+
+**PR1, PR2.** `Both(P, Q)` is `⟦P⟧` then `⟦Q⟧`. Projecting the first component gives `⟦P⟧`'s value whenever `Q` succeeds; if `Q` is total, that is always. PR2 is symmetric, except that an error in `P` stops evaluation before `Q`, so it needs `P` total.
+
+**PT1.** The first component is `filter p` by definition. `filter (not p)` keeps exactly the candidates where `p` is false, and evaluates `p` on the same candidates in the same order (purity). So it fails only if `filter p` already failed, which has stopped evaluation. Hence the pair splits the input exactly, and the first error is `filter p`'s.
+
+**G1.** By the definition of `Guard`: it reads the selection and never rebuilds it.
+
 ## Non-laws (counterexamples)
 
 | # | Plausible but wrong | Why | Test |
@@ -68,11 +86,12 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 | C4 | filter fusion preserves the reported error | evaluation order changes which error comes first | `C4` |
 | C5 | packings with equal membership and use are the same decision | the order is part of the proposal: `C, B` vs `B, C` | `C5` |
 | C6 | `rank >>> take 1` before packing ≡ packing | truncation drops C, which would have fit | `C6` |
+| C7 | `if_ c P P ≡ P` always | the condition is evaluated even when both branches agree, and can fail | `C7` |
 
 ## Rewrites
 
-`lib/rewrite.mli` implements A1 (`eliminate_id`), A2 (`right_associate`), F1 (`drop_true_filters`), F3 (`fuse_filters`) and R1 (`rank_take1_to_best`). Each function's documentation states which relation it preserves. `simplify` composes them and therefore preserves `≈s`, but not `≡`, because of F3. Tests `S1` (total predicates: decisions equal) and `S2` (partial predicates: `≈s`) check it on random well-typed pipelines.
+`lib/rewrite.mli` implements A1 (`eliminate_id`), A2 (`right_associate`), F1 (`drop_true_filters`), F3 (`fuse_filters`), R1 (`rank_take1_to_best`) and IF1/IF2 (`fold_conditions`). Every rewrite also applies inside `if_` and `both` branches (test `S3`, and a structural unit test). Each function's documentation states which relation it preserves. `simplify` composes them and therefore preserves `≈s`, but not `≡`, because of F3. Tests `S1` (total predicates: decisions equal) and `S2` (partial predicates: `≈s`) check it on random well-typed pipelines.
 
 ## Typing (README §10.3)
 
-`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, and building a raw private constructor. A positive control in the same directory must compile.
+`test/compile_fail/` holds policies that must not type-check: `take` before `rank`, a Boolean rank key, packing an unranked set, a candidate-dependent budget, a candidate feature in an `if_` condition, a guard on an unranked set, a projection of a non-pair, and building a raw private constructor. A positive control in the same directory must compile.

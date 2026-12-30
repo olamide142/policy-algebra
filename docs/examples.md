@@ -1,6 +1,6 @@
 # Example programs: commands and observed output
 
-Captured on 2026-12-30 from the commit that adds this file.
+Captured on 2026-12-30 from the commit that last updated this file.
 
 ```sh
 dune exec examples/inference_demo.exe
@@ -42,6 +42,26 @@ filter(memory_units <= 5): A rejected; B accepted; C accepted; D rejected
 rank(priority desc): C, B
 take(1): C
 proposal: C
+
+More policies (now = 15)
+========================
+Least slack                                  C
+    rank(((deadline_tick - now_tick) - estimate_ticks) asc, enqueue_seq asc) >> take(1)
+Oldest waiting                               A
+    rank((now_tick - arrival_tick) desc, enqueue_seq asc) >> take(1)
+Partition by memory fit                      fits: B, C | does not fit: A, D
+    both(filter(memory_units <= memory_available), filter(not(memory_units <= memory_available)))
+Highest priority, then guard memory fit      rejected by guard(memory_units <= memory_available) (violations: A)
+    rank(priority desc, enqueue_seq asc) >> take(1) >> guard(memory_units <= memory_available)
+Fit first, then highest priority             accepted: C
+    filter(memory_units <= memory_available) >> rank(priority desc, enqueue_seq asc) >> take(1) >> accept
+Admit only if memory is available            accepted: C
+    if(memory_available >= 1, filter(memory_units <= memory_available) >> rank(priority desc, enqueue_seq asc) >> take(1) >> accept, reject("no free memory"))
+
+Proposal at snapshot version 42: C
+  reads: inference.memory_units, inference.memory_available, inference.priority, inference.enqueue_seq
+  validate at version 42: ok
+  validate at version 43: stale proposal: made at snapshot version 42, current is 43
 ```
 
 ```sh
@@ -85,8 +105,8 @@ dune exec bench/bench.exe   # timings vary by machine
 
 ```text
        n  rank+take ms      reads       best ms      reads  same decision
-    1000          0.44       2000          0.15       2000  true
-   10000          5.74      20000          0.40      20000  true
-  100000         76.10     200000          8.32     200000  true
- 1000000       1137.20    2000000         39.52    2000000  true
+    1000          0.61       2000          0.21       2000  true
+   10000          6.58      20000          0.43      20000  true
+  100000         82.09     200000          8.52     200000  true
+ 1000000       1273.89    2000000         48.68    2000000  true
 ```

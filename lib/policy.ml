@@ -24,6 +24,15 @@ type ('s, 'a, 'b) t =
       budget : ('s, int64) Expr.ctx;
     }
       -> ('s, 'c Ranked.t, 'c Allocation.t) t
+  | If : ('s, bool) Expr.ctx * ('s, 'a, 'b) t * ('s, 'a, 'b) t -> ('s, 'a, 'b) t
+  | Both : ('s, 'a, 'b) t * ('s, 'a, 'c) t -> ('s, 'a, 'b * 'c) t
+  | Fst : ('s, 'a * 'b, 'a) t
+  | Snd : ('s, 'a * 'b, 'b) t
+  | Guard :
+      ('s, 'c, bool) Expr.t
+      -> ('s, 'c Selection.t, 'c Selection.t Verdict.t) t
+  | Accept : ('s, 'a, 'a Verdict.t) t
+  | Reject : string -> ('s, 'a, 'b Verdict.t) t
 
 let id = Id
 let then_ p q = Then (p, q)
@@ -40,3 +49,13 @@ let take k = Take k
 let first = Take 1
 let best keys = Best keys
 let greedy_pack ~cost ~budget = Greedy_pack { cost; budget }
+let if_ c p q = If (c, p, q)
+let both p q = Both (p, q)
+let fst_ = Fst
+let snd_ = Snd
+
+(* Partition is derived, not primitive: a product of two filters. *)
+let partition p = Both (Filter p, Filter (Expr.not_ p))
+let guard p = Guard p
+let accept = Accept
+let reject reason = Reject reason

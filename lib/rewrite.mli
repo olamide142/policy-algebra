@@ -8,8 +8,15 @@
     - {b success}: one succeeds iff the other does.
     - {b error}: the same first error.
 
+    Every rewrite also applies inside the branches of [if_] and [both].
+
     The trace of a rewritten policy differs from the original's by design;
     traces are not part of the equivalence. *)
+
+val fold_conditions : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
+(** [if_ true_ p q] becomes [p] and [if_ false_ p q] becomes [q]. Preserves
+    decision, success and error (laws IF1, IF2): a literal condition reads
+    nothing and cannot fail. *)
 
 val right_associate : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
 (** [(p >>> q) >>> r] becomes [p >>> (q >>> r)], everywhere. Preserves decision,
@@ -36,6 +43,6 @@ val rank_take1_to_best : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
     every candidate in set order, and use the same total order. *)
 
 val simplify : ('s, 'a, 'b) Policy.t -> ('s, 'a, 'b) Policy.t
-(** [right_associate], [drop_true_filters], [eliminate_id], [fuse_filters], then
-    [rank_take1_to_best]. Preserves decision and success; may change which error
-    is reported (because of [fuse_filters]). *)
+(** [fold_conditions], [right_associate], [drop_true_filters], [eliminate_id],
+    [fuse_filters], then [rank_take1_to_best]. Preserves decision and success;
+    may change which error is reported (because of [fuse_filters]). *)

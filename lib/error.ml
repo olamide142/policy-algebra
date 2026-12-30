@@ -10,6 +10,8 @@ type t =
       right : Value.Measure.t;
     }
   | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
+  | Overflow of { expr : string; candidate : string option }
+  | Stale_snapshot of { proposed : int64; current : int64 }
 
 (* Structural equality is safe here: errors hold only strings, integers and
    feature metadata, never closures. *)
@@ -37,5 +39,13 @@ let to_string = function
   | Feature_conflict { first; second } ->
       Printf.sprintf "feature declared with conflicting metadata: %s vs %s"
         (describe_id first) (describe_id second)
+  | Overflow { expr; candidate = Some c } ->
+      Printf.sprintf "integer overflow in %s for candidate %S" expr c
+  | Overflow { expr; candidate = None } ->
+      Printf.sprintf "integer overflow in %s" expr
+  | Stale_snapshot { proposed; current } ->
+      Printf.sprintf
+        "stale proposal: made at snapshot version %Ld, current is %Ld" proposed
+        current
 
 let pp fmt e = Format.pp_print_string fmt (to_string e)

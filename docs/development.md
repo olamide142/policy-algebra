@@ -23,8 +23,8 @@ dune fmt                        # ocamlformat
 ## Layout
 See [implementation.md](implementation.md) for how the modules fit together and where each invariant is enforced.
 
-- `lib/`: the core (`Value`, `Feature`, `Error`, `Candidate_set`, `Ranked`, `Selection`, `Allocation`, `Expr`, `Policy`, `Check`, `Eval`, `Inspect`, `Named`, `Rewrite`).
+- `lib/`: the core (`Value`, `Feature`, `Error`, `Verdict`, `Candidate_set`, `Ranked`, `Selection`, `Allocation`, `Expr`, `Policy`, `Check`, `Eval`, `Inspect`, `Proposal`, `Named`, `Rewrite`).
 - `examples/`: two domain adapters (`Inference_requests`, `Work_allocation`), the §10.1 cases written once over abstract features (`Acceptance`), and two demo executables.
-- `test/`: unit tests (primitives, feasibility, composition); property tests for README §12.2 properties 1–16 (`properties.ml`, `law_properties.ml`); counterexamples for property 17 (`counterexamples.ml`); and `compile_fail/`, policies that must not type-check (run by `dune test`).
+- `test/`: unit tests (primitives, feasibility, composition, operators); property tests for README §12.2 properties 1–16 and the operator laws (`properties.ml`, `law_properties.ml`, `operator_laws.ml`); counterexamples for property 17 (`counterexamples.ml`); and `compile_fail/`, policies that must not type-check (run by `dune test`). When adding a `lib/` module, add its `.cmi` to the compile-fail rule in `test/dune`.
 - `bench/`: a small benchmark.
-- `docs/`: semantics, laws, feasibility, extension guide, example outputs (`examples.md`), ADRs.
+- `docs/`: implementation guide, semantics, laws, feasibility, generality benchmark, extension guide, example outputs (`examples.md`), ADRs.

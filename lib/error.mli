@@ -22,6 +22,12 @@ type t =
     }  (** Two operands with incompatible declared units. *)
   | Feature_conflict of { first : Feature.Id.t; second : Feature.Id.t }
       (** One feature name used with two different declared metadata. *)
+  | Overflow of { expr : string; candidate : string option }
+      (** Checked arithmetic overflowed while evaluating [expr] ([candidate] is
+          [None] in a context expression). *)
+  | Stale_snapshot of { proposed : int64; current : int64 }
+      (** A proposal was made against an older snapshot version than the current
+          authoritative one. *)
 
 val equal : t -> t -> bool
 val to_string : t -> string

@@ -1,8 +1,10 @@
 #!/bin/sh
-# Usage: run.sh OCAMLC INCLUDE_DIR CASE.ml...
+# Usage: run.sh OCAMLC LIBRARY_CMI CASE.ml...
+# LIBRARY_CMI is the library's main compiled interface; its directory holds
+# every module's interface.
 # Type-checks each case against the installed library. ok_*.ml must compile;
 # every other case must fail with the message in its "(* expect: ... *)" line.
-ocamlc=$1; inc=$2; shift 2
+ocamlc=$1; inc=$(dirname "$2"); shift 2
 here=$(dirname "$0")
 status=0
 for case in "$@"; do

@@ -1,51 +1,80 @@
 (** Typed expressions.
 
     [('s, 'c, 'a) t] evaluates to an ['a] for snapshot ['s] and candidate ['c].
-    [('s, 'a) ctx] is a {e context expression}: it reads the snapshot only, so a
-    quantity such as a shared budget cannot depend on a candidate.
 
-    The value type ['a] is checked by OCaml. Units are checked by {!Check}: the
-    two operands of a comparison must have equal declared units. An integer
-    literal has no unit of its own and adopts the unit of whatever it is
-    compared with.
+    {b Context expressions.} [('s, 'a) ctx] is [('s, scope, 'a) t]: the same
+    language, with the candidate type fixed to the abstract type {!scope}. A
+    {!Feature.t} declared for some candidate type ['c] cannot be used where
+    [scope] is required, so a context expression cannot read a candidate; it may
+    read snapshot features ({!snapshot}) and literals, and use every operator.
+    Context expressions are used where a value must be the same for all
+    candidates: a packing budget, a conditional's test, a proposal's version.
+    {!ctx} lifts one into a candidate expression.
 
-    Evaluation order: left operand before right; [and_] and [or_] short-circuit,
-    so [and_ false_ e] never evaluates [e] and never reports its errors. The
-    types are [private]: inspect them by pattern matching, build them with the
+    {b Types and units.} The value type ['a] is checked by OCaml. Units are
+    checked by {!Check}: the operands of a comparison or of arithmetic must have
+    equal declared units. An integer literal has no unit of its own and adopts
+    its partner's; arithmetic results carry their operands' unit. Unit checking
+    is by name only: [deadline - now] has unit ["tick"], and there is no
+    distinction between instants and durations.
+
+    {b Evaluation.} Left operand before right. [and_] and [or_] short-circuit,
+    so [and_ false_ e] never evaluates [e] and never reports its errors. [add]
+    and [sub] are checked: signed 64-bit overflow is {!Error.Overflow}, never
+    wraparound. [min_] and [max_] cannot overflow.
+
+    The type is [private]: inspect it by pattern matching, build it with the
     functions below. *)
 
 type cmp = Lt | Le | Eq | Ge | Gt
+type arith = Add | Sub | Min | Max
 
-type ('s, 'a) ctx = private
-  | Ctx_int : int64 -> ('s, int64) ctx
-  | Ctx_field : ('s, 'a) Feature.snapshot -> ('s, 'a) ctx
+type scope
+(** The candidate type of context expressions. It has no public values. *)
 
 type ('s, 'c, 'a) t = private
   | Int : int64 -> ('s, 'c, int64) t
   | Bool : bool -> ('s, 'c, bool) t
   | Field : ('s, 'c, 'a) Feature.t -> ('s, 'c, 'a) t
-  | Ctx : ('s, 'a) ctx -> ('s, 'c, 'a) t
+  | Snapshot : ('s, 'a) Feature.snapshot -> ('s, 'c, 'a) t
+  | Ctx : ('s, scope, 'a) t -> ('s, 'c, 'a) t
+  | Arith : arith * ('s, 'c, int64) t * ('s, 'c, int64) t -> ('s, 'c, int64) t
   | Cmp : cmp * ('s, 'c, int64) t * ('s, 'c, int64) t -> ('s, 'c, bool) t
   | And : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Or : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Not : ('s, 'c, bool) t -> ('s, 'c, bool) t
 
-(** {1 Context expressions} *)
+type ('s, 'a) ctx = ('s, scope, 'a) t
 
-val ctx_int : int64 -> ('s, int64) ctx
-val ctx_field : ('s, 'a) Feature.snapshot -> ('s, 'a) ctx
-
-(** {1 Candidate expressions} *)
+(** {1 Leaves} *)
 
 val int : int64 -> ('s, 'c, int64) t
 val bool : bool -> ('s, 'c, bool) t
 val true_ : ('s, 'c, bool) t
 val false_ : ('s, 'c, bool) t
 val field : ('s, 'c, 'a) Feature.t -> ('s, 'c, 'a) t
-val ctx : ('s, 'a) ctx -> ('s, 'c, 'a) t
 
 val snapshot : ('s, 'a) Feature.snapshot -> ('s, 'c, 'a) t
-(** [snapshot f] is [ctx (ctx_field f)]. *)
+(** Read a snapshot feature. Usable in candidate and context expressions. *)
+
+val ctx : ('s, 'a) ctx -> ('s, 'c, 'a) t
+(** Use a context expression inside a candidate expression. *)
+
+val ctx_int : int64 -> ('s, int64) ctx
+(** [ctx_int n] is [int n] at context type. *)
+
+val ctx_field : ('s, 'a) Feature.snapshot -> ('s, 'a) ctx
+(** [ctx_field f] is [snapshot f] at context type. *)
+
+(** {1 Arithmetic (checked)} *)
+
+val arith : arith -> ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+val add : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+val sub : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+val min_ : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+val max_ : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
+
+(** {1 Comparisons and logic} *)
 
 val cmp : cmp -> ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, bool) t
 val lt : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, bool) t
@@ -68,23 +97,22 @@ val not_ : ('s, 'c, bool) t -> ('s, 'c, bool) t
 (** {1 Inspection} *)
 
 val measure : ('s, 'c, 'a) t -> Value.Measure.t option
-(** The declared unit of an integer-valued leaf ([Field] or snapshot field);
-    [None] for literals (which adopt a unit) and Boolean expressions. *)
+(** The declared unit of an integer expression: a field's unit, or the unit of
+    an arithmetic result (its first operand with a unit). [None] for literals,
+    Boolean expressions, and arithmetic over literals only. *)
 
-val ctx_measure : ('s, 'a) ctx -> Value.Measure.t option
+val arith_to_string : arith -> string
 val cmp_to_string : cmp -> string
 val to_string : ('s, 'c, 'a) t -> string
-val ctx_to_string : ('s, 'a) ctx -> string
 
 val features : ('s, 'c, 'a) t -> Feature.Id.t list
 (** Every feature read, in evaluation order, with repetitions. *)
 
-val ctx_features : ('s, 'a) ctx -> Feature.Id.t list
-
 (** {1 Evaluation} *)
-
-val eval_ctx : 's -> ('s, 'a) ctx -> ('a, Error.t) result
 
 val eval : 's -> id:string -> 'c -> ('s, 'c, 'a) t -> ('a, Error.t) result
 (** [eval s ~id c e] evaluates [e] for candidate [c], whose identity [id] is
     used only in error reports. *)
+
+val eval_ctx : 's -> ('s, 'a) ctx -> ('a, Error.t) result
+(** Evaluate a context expression against the snapshot alone. *)

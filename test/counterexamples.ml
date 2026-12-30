@@ -139,6 +139,21 @@ let test_truncate_before_pack () =
   Alcotest.check ids "top-1 is A, which does not fit" [ "A" ]
     (Selection.ids top1)
 
+(* C7: [if_ c p p] is not [p] when the condition can fail: the condition is
+   evaluated even though both branches are the same. *)
+let test_if_same_branches () =
+  let p = Policy.filter Expr.true_ in
+  let items = [ item "x" ] in
+  let with_if =
+    Eval.check_and_run
+      Policy.(if_ Expr.(ge cap (ctx_int 0L)) p p)
+      { cap = None } (set_exn items)
+  in
+  let without = Eval.check_and_run p { cap = None } (set_exn items) in
+  Alcotest.(check bool)
+    "if_ fails on the missing condition" true (Result.is_error with_if);
+  Alcotest.(check bool) "p alone succeeds" true (Result.is_ok without)
+
 let tests =
   let t name f = Alcotest.test_case name `Quick f in
   [
@@ -150,4 +165,5 @@ let tests =
     t "C5 packing order is part of the decision" test_rank_order_matters;
     t "C6 truncating before packing changes the policy"
       test_truncate_before_pack;
+    t "C7 if_ c p p differs from p when c can fail" test_if_same_branches;
   ]

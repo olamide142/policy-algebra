@@ -7,19 +7,32 @@
   qcheck-core
   qcheck-alcotest))
 
-; README 10.3: ill-shaped policies must not type-check.
+; README 10.3: ill-shaped policies must not type-check. Each library
+; module's compiled interface is a declared dependency, so the rule works on
+; a fresh checkout with no prior build. Add new lib/ modules here.
 
 (rule
  (alias runtest)
  (deps
-  (package policy_algebra)
+  %{cmi:../lib/policy_algebra}
+  %{cmi:../lib/allocation}
+  %{cmi:../lib/candidate_set}
+  %{cmi:../lib/check}
+  %{cmi:../lib/error}
+  %{cmi:../lib/eval}
+  %{cmi:../lib/expr}
+  %{cmi:../lib/feature}
+  %{cmi:../lib/inspect}
+  %{cmi:../lib/named}
+  %{cmi:../lib/policy}
+  %{cmi:../lib/proposal}
+  %{cmi:../lib/ranked}
+  %{cmi:../lib/rewrite}
+  %{cmi:../lib/selection}
+  %{cmi:../lib/value}
+  %{cmi:../lib/verdict}
   compile_fail/run.sh
   compile_fail/prelude.ml.inc
   (glob_files compile_fail/*.ml))
  (action
-  (run
-   sh
-   compile_fail/run.sh
-   %{ocamlc}
-   %{workspace_root}/../install/default/lib/policy_algebra
-   %{deps})))
+  (run sh compile_fail/run.sh %{ocamlc} %{cmi:../lib/policy_algebra} %{deps})))

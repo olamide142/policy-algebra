@@ -17,4 +17,7 @@ let () =
       ("properties", List.map (QCheck_alcotest.to_alcotest ~rand) Properties.all);
       ("laws", List.map (QCheck_alcotest.to_alcotest ~rand) Law_properties.all);
       ("counterexamples", Counterexamples.tests);
+      ("operators", Operator_tests.tests);
+      ( "operator laws",
+        List.map (QCheck_alcotest.to_alcotest ~rand) Operator_laws.all );
     ]

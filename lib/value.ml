@@ -30,3 +30,10 @@ let checked_add a b =
   let s = Int64.add a b in
   let nonneg x = Int64.compare x 0L >= 0 in
   if nonneg a = nonneg b && nonneg s <> nonneg a then None else Some s
+
+(* Subtraction overflows exactly when the operands have different signs and
+   the wrapped result does not have the sign of [a]. *)
+let checked_sub a b =
+  let d = Int64.sub a b in
+  let nonneg x = Int64.compare x 0L >= 0 in
+  if nonneg a <> nonneg b && nonneg d <> nonneg a then None else Some d

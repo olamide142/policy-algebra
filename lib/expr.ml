@@ -1,43 +1,57 @@
 (* Typed expressions. See expr.mli for the evaluation-order and unit rules.
 
-   Both expression types are GADTs: each constructor states the value type it
+   One GADT for all expressions: each constructor states the value type it
    produces (for example [Cmp] always produces [bool]), so an ill-typed
    expression such as a Boolean used as a rank key cannot be built. In the
-   interface the types are [private]: other modules can match on them but
-   must build them with the functions below.
+   interface the type is [private]: other modules can match on it but must
+   build it with the functions below.
 
-   Functions that recurse over these types are annotated
-   [type s c a. ... -> ...] (locally abstract types). That lets each branch
-   refine ['a] differently (to [int64] for [Int], to [bool] for [Cmp]), which
-   an ordinary polymorphic annotation does not allow. *)
+   Context expressions are not a separate language. They are expressions
+   whose candidate type is [scope], a type with no public values. An adapter's
+   candidate feature has its own candidate type, never [scope], so it cannot
+   appear in a context expression; the type checker enforces snapshot-only
+   context expressions. The evaluator calls a context expression with the
+   private value [Scope] as its "candidate".
+
+   Functions that recurse over the GADT are annotated [type s c a. ...]
+   (locally abstract types). That lets each branch refine ['a] differently
+   (to [int64] for [Int], to [bool] for [Cmp]), which an ordinary polymorphic
+   annotation does not allow. *)
 
 type cmp = Lt | Le | Eq | Ge | Gt
-
-type ('s, 'a) ctx =
-  | Ctx_int : int64 -> ('s, int64) ctx
-  | Ctx_field : ('s, 'a) Feature.snapshot -> ('s, 'a) ctx
+type arith = Add | Sub | Min | Max
+type scope = Scope
 
 type ('s, 'c, 'a) t =
   | Int : int64 -> ('s, 'c, int64) t
   | Bool : bool -> ('s, 'c, bool) t
   | Field : ('s, 'c, 'a) Feature.t -> ('s, 'c, 'a) t
-  | Ctx : ('s, 'a) ctx -> ('s, 'c, 'a) t
+  | Snapshot : ('s, 'a) Feature.snapshot -> ('s, 'c, 'a) t
+  | Ctx : ('s, scope, 'a) t -> ('s, 'c, 'a) t
+  | Arith : arith * ('s, 'c, int64) t * ('s, 'c, int64) t -> ('s, 'c, int64) t
   | Cmp : cmp * ('s, 'c, int64) t * ('s, 'c, int64) t -> ('s, 'c, bool) t
   | And : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Or : ('s, 'c, bool) t * ('s, 'c, bool) t -> ('s, 'c, bool) t
   | Not : ('s, 'c, bool) t -> ('s, 'c, bool) t
 
+type ('s, 'a) ctx = ('s, scope, 'a) t
+
 (* Smart constructors: total, one per constructor, plus derived forms such as
    [in_range]. Validation happens later, in [Check]. *)
-let ctx_int n = Ctx_int n
-let ctx_field f = Ctx_field f
 let int n = Int n
 let bool b = Bool b
 let true_ = Bool true
 let false_ = Bool false
 let field f = Field f
+let snapshot f = Snapshot f
 let ctx c = Ctx c
-let snapshot f = Ctx (Ctx_field f)
+let ctx_int n = Int n
+let ctx_field f = Snapshot f
+let arith op a b = Arith (op, a, b)
+let add a b = Arith (Add, a, b)
+let sub a b = Arith (Sub, a, b)
+let min_ a b = Arith (Min, a, b)
+let max_ a b = Arith (Max, a, b)
 let cmp op a b = Cmp (op, a, b)
 let lt a b = Cmp (Lt, a, b)
 let le a b = Cmp (Le, a, b)
@@ -49,17 +63,22 @@ let or_ a b = Or (a, b)
 let not_ a = Not a
 let in_range ~lo ~hi x = And (Cmp (Le, lo, x), Cmp (Le, x, hi))
 
-(* Unit of an expression, for [Check]. Literals return [None]: they have no
-   unit of their own and adopt the unit of whatever they are compared with.
-   Boolean expressions have no unit either. *)
-let ctx_measure : type s a. (s, a) ctx -> Value.Measure.t option = function
-  | Ctx_int _ -> None
-  | Ctx_field f -> Some (Feature.snapshot_measure f)
-
-let measure : type s c a. (s, c, a) t -> Value.Measure.t option = function
+(* Unit of an expression, for [Check]. Literals have no unit and adopt their
+   partner's. An arithmetic result takes the unit of its first operand that
+   has one; [Check] separately requires the two operands to agree. *)
+let rec measure : type s c a. (s, c, a) t -> Value.Measure.t option = function
   | Field f -> Some (Feature.measure f)
-  | Ctx c -> ctx_measure c
+  | Snapshot f -> Some (Feature.snapshot_measure f)
+  | Ctx e -> measure e
+  | Arith (_, a, b) -> (
+      match measure a with Some m -> Some m | None -> measure b)
   | Int _ | Bool _ | Cmp _ | And _ | Or _ | Not _ -> None
+
+let arith_to_string = function
+  | Add -> "+"
+  | Sub -> "-"
+  | Min -> "min"
+  | Max -> "max"
 
 let cmp_to_string = function
   | Lt -> "<"
@@ -68,53 +87,40 @@ let cmp_to_string = function
   | Ge -> ">="
   | Gt -> ">"
 
-let ctx_to_string : type s a. (s, a) ctx -> string = function
-  | Ctx_int n -> Int64.to_string n
-  | Ctx_field f -> Feature.snapshot_name f
-
 let rec to_string : type s c a. (s, c, a) t -> string = function
   | Int n -> Int64.to_string n
   | Bool b -> string_of_bool b
   | Field f -> Feature.name f
-  | Ctx c -> ctx_to_string c
+  | Snapshot f -> Feature.snapshot_name f
+  | Ctx e -> to_string e
+  | Arith (((Add | Sub) as op), a, b) ->
+      Printf.sprintf "(%s %s %s)" (to_string a) (arith_to_string op)
+        (to_string b)
+  | Arith (((Min | Max) as op), a, b) ->
+      Printf.sprintf "%s(%s, %s)" (arith_to_string op) (to_string a)
+        (to_string b)
   | Cmp (op, a, b) ->
       Printf.sprintf "%s %s %s" (to_string a) (cmp_to_string op) (to_string b)
   | And (a, b) -> Printf.sprintf "(%s && %s)" (to_string a) (to_string b)
   | Or (a, b) -> Printf.sprintf "(%s || %s)" (to_string a) (to_string b)
   | Not a -> Printf.sprintf "not(%s)" (to_string a)
 
-let ctx_features : type s a. (s, a) ctx -> Feature.Id.t list = function
-  | Ctx_int _ -> []
-  | Ctx_field f -> [ Feature.snapshot_id f ]
-
 (* Every feature read, in evaluation order, with repetitions. [Check] uses the
    repetitions to detect one name declared with different metadata. *)
 let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
   | Int _ | Bool _ -> []
   | Field f -> [ Feature.id f ]
-  | Ctx c -> ctx_features c
+  | Snapshot f -> [ Feature.snapshot_id f ]
+  | Ctx e -> features e
+  | Arith (_, a, b) -> features a @ features b
   | Cmp (_, a, b) -> features a @ features b
   | And (a, b) -> features a @ features b
   | Or (a, b) -> features a @ features b
   | Not a -> features a
 
-let eval_ctx : type s a. s -> (s, a) ctx -> (a, Error.t) result =
- fun snap -> function
-  | Ctx_int n -> Ok n
-  | Ctx_field f -> (
-      match Feature.get_snapshot f snap with
-      | Some v -> Ok v
-      | None ->
-          Error
-            (Error.Missing_feature
-               {
-                 feature = Feature.Id.to_string (Feature.snapshot_id f);
-                 candidate = None;
-               }))
-
 (* Comparisons go through Int64.compare; nothing is subtracted, so no
    comparison can overflow. *)
-let apply op x y =
+let compare_with op x y =
   let c = Int64.compare x y in
   match op with
   | Lt -> c < 0
@@ -123,13 +129,24 @@ let apply op x y =
   | Ge -> c >= 0
   | Gt -> c > 0
 
-(* Left operand before right. [And] and [Or] short-circuit, so the right
-   operand is not evaluated, and its errors are not reported, when the left
-   one decides the result. The filter laws depend on this order (see
-   docs/algebra-laws.md, F3). [id] is used only in error messages. *)
-let rec eval : type s c a.
-    s -> id:string -> c -> (s, c, a) t -> (a, Error.t) result =
- fun snap ~id cand e ->
+(* Checked arithmetic. [None] means signed 64-bit overflow. *)
+let compute op x y =
+  match op with
+  | Add -> Value.checked_add x y
+  | Sub -> Value.checked_sub x y
+  | Min -> Some (if Int64.compare x y <= 0 then x else y)
+  | Max -> Some (if Int64.compare x y >= 0 then x else y)
+
+(* The evaluator. [candidate] is the candidate's id for error reports, or
+   [None] when evaluating a context expression. Left operand before right;
+   [And] and [Or] short-circuit, so the right operand is not evaluated, and
+   its errors are not reported, when the left one decides the result. The
+   filter laws depend on this order (docs/algebra-laws.md, F3). A lifted
+   context expression ([Ctx]) is evaluated with the [Scope] value, so its
+   errors also report no candidate. *)
+let rec eval_in : type s c a.
+    s -> string option -> c -> (s, c, a) t -> (a, Error.t) result =
+ fun snap candidate cand e ->
   match e with
   | Int n -> Ok n
   | Bool b -> Ok b
@@ -139,26 +156,47 @@ let rec eval : type s c a.
       | None ->
           Error
             (Error.Missing_feature
+               { feature = Feature.Id.to_string (Feature.id f); candidate }))
+  | Snapshot f -> (
+      match Feature.get_snapshot f snap with
+      | Some v -> Ok v
+      | None ->
+          Error
+            (Error.Missing_feature
                {
-                 feature = Feature.Id.to_string (Feature.id f);
-                 candidate = Some id;
+                 feature = Feature.Id.to_string (Feature.snapshot_id f);
+                 candidate = None;
                }))
-  | Ctx c -> eval_ctx snap c
-  | Cmp (op, a, b) -> (
-      match eval snap ~id cand a with
+  | Ctx inner -> eval_in snap None Scope inner
+  | Arith (op, a, b) -> (
+      match eval_in snap candidate cand a with
       | Error err -> Error err
       | Ok x -> (
-          match eval snap ~id cand b with
+          match eval_in snap candidate cand b with
           | Error err -> Error err
-          | Ok y -> Ok (apply op x y)))
+          | Ok y -> (
+              match compute op x y with
+              | Some v -> Ok v
+              | None -> Error (Error.Overflow { expr = to_string e; candidate })
+              )))
+  | Cmp (op, a, b) -> (
+      match eval_in snap candidate cand a with
+      | Error err -> Error err
+      | Ok x -> (
+          match eval_in snap candidate cand b with
+          | Error err -> Error err
+          | Ok y -> Ok (compare_with op x y)))
   | And (a, b) -> (
-      match eval snap ~id cand a with
+      match eval_in snap candidate cand a with
       | Error err -> Error err
       | Ok false -> Ok false
-      | Ok true -> eval snap ~id cand b)
+      | Ok true -> eval_in snap candidate cand b)
   | Or (a, b) -> (
-      match eval snap ~id cand a with
+      match eval_in snap candidate cand a with
       | Error err -> Error err
       | Ok true -> Ok true
-      | Ok false -> eval snap ~id cand b)
-  | Not a -> Result.map not (eval snap ~id cand a)
+      | Ok false -> eval_in snap candidate cand b)
+  | Not a -> Result.map not (eval_in snap candidate cand a)
+
+let eval snap ~id cand e = eval_in snap (Some id) cand e
+let eval_ctx snap e = eval_in snap None Scope e

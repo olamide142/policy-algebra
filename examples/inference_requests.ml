@@ -36,6 +36,14 @@ let memory_available =
   Feature.snapshot ~namespace ~name:"memory_available" ~ty:Value.Int
     ~measure:memory_unit (fun s -> Some s.memory_available)
 
+let now =
+  Feature.snapshot ~namespace ~name:"now_tick" ~ty:Value.Int ~measure:tick
+    (fun s -> Some s.now_tick)
+
+let version =
+  Feature.snapshot ~namespace ~name:"version" ~ty:Value.Int
+    ~measure:(Named "version") (fun s -> Some s.version)
+
 let features : (snapshot, request) Acceptance.features =
   {
     sequence = Expr.field enqueue_seq;

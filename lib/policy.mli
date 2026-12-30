@@ -31,6 +31,15 @@ type ('s, 'a, 'b) t = private
       budget : ('s, int64) Expr.ctx;
     }
       -> ('s, 'c Ranked.t, 'c Allocation.t) t
+  | If : ('s, bool) Expr.ctx * ('s, 'a, 'b) t * ('s, 'a, 'b) t -> ('s, 'a, 'b) t
+  | Both : ('s, 'a, 'b) t * ('s, 'a, 'c) t -> ('s, 'a, 'b * 'c) t
+  | Fst : ('s, 'a * 'b, 'a) t
+  | Snd : ('s, 'a * 'b, 'b) t
+  | Guard :
+      ('s, 'c, bool) Expr.t
+      -> ('s, 'c Selection.t, 'c Selection.t Verdict.t) t
+  | Accept : ('s, 'a, 'a Verdict.t) t
+  | Reject : string -> ('s, 'a, 'b Verdict.t) t
 
 val id : ('s, 'a, 'a) t
 
@@ -65,3 +74,44 @@ val greedy_pack :
   budget:('s, int64) Expr.ctx ->
   ('s, 'c Ranked.t, 'c Allocation.t) t
 (** The budget is a context expression, evaluated once per evaluation. *)
+
+(** {1 Conditional} *)
+
+val if_ :
+  ('s, bool) Expr.ctx -> ('s, 'a, 'b) t -> ('s, 'a, 'b) t -> ('s, 'a, 'b) t
+(** [if_ c p q] evaluates the context predicate [c] once, against the snapshot,
+    then runs [p] if it is true and [q] otherwise. Only the chosen branch runs.
+    Both branches have the same input and output types. *)
+
+(** {1 Product} *)
+
+val both : ('s, 'a, 'b) t -> ('s, 'a, 'c) t -> ('s, 'a, 'b * 'c) t
+(** [both p q] runs [p], then [q], on the same input and pairs the results. It
+    is sequential and pure; it causes no simultaneous effects. An error in [p]
+    means [q] is not run. *)
+
+val fst_ : ('s, 'a * 'b, 'a) t
+val snd_ : ('s, 'a * 'b, 'b) t
+
+val partition :
+  ('s, 'c, bool) Expr.t ->
+  ('s, 'c Candidate_set.t, 'c Candidate_set.t * 'c Candidate_set.t) t
+(** [partition p] is [both (filter p) (filter (not_ p))]: the candidates that
+    satisfy [p] and those that do not, each in input order. Together they
+    contain every input candidate exactly once. *)
+
+(** {1 Verdicts} *)
+
+val guard :
+  ('s, 'c, bool) Expr.t -> ('s, 'c Selection.t, 'c Selection.t Verdict.t) t
+(** [guard p] checks every selected candidate against [p]. If all satisfy it,
+    the selection is [Accepted] unchanged; otherwise it is [Rejected], listing
+    the violating candidates. A guard never searches for an alternative:
+    [rank ks >>> take 1 >>> guard p] can reject where
+    [filter p >>> rank ks >>> take 1] finds another candidate. *)
+
+val accept : ('s, 'a, 'a Verdict.t) t
+(** Wrap any result as [Accepted]. *)
+
+val reject : string -> ('s, 'a, 'b Verdict.t) t
+(** A deliberate refusal to decide, with a reason. It ignores its input. *)

@@ -17,6 +17,9 @@ type step =
       used : int64;
       remaining : int64;
     }
+  | Branched of { condition : string; taken : bool }
+  | Guarded of { guard : string; violations : string list }
+  | Rejected_by of { reason : string }
 
 (* Evaluate one candidate's rank keys, left to right, stopping at the first
    error. *)
@@ -108,6 +111,42 @@ let rec go : type s a b.
                   used = Allocation.used a;
                   remaining = Allocation.remaining a;
                 }))
+  | If (c, p, q) -> (
+      match Expr.eval_ctx snap c with
+      | Error err -> Error err
+      | Ok taken ->
+          emit (Branched { condition = Expr.to_string c; taken });
+          go emit (if taken then p else q) snap input)
+  | Both (p, q) -> (
+      match go emit p snap input with
+      | Error err -> Error err
+      | Ok x -> (
+          match go emit q snap input with
+          | Error err -> Error err
+          | Ok y -> Ok (x, y)))
+  | Fst -> Ok (fst input)
+  | Snd -> Ok (snd input)
+  | Guard pred ->
+      (* Check every selected candidate, in order, stopping at the first
+         evaluation error. The selection itself is never changed. *)
+      let rec violations acc = function
+        | [] -> Ok (List.rev acc)
+        | (e : _ Candidate_set.entry) :: rest -> (
+            match Expr.eval snap ~id:e.id e.value pred with
+            | Error err -> Error err
+            | Ok true -> violations acc rest
+            | Ok false -> violations (e.id :: acc) rest)
+      in
+      violations [] (Selection.entries input)
+      |> Result.map (fun violations ->
+          let guard = Printf.sprintf "guard(%s)" (Expr.to_string pred) in
+          emit (Guarded { guard; violations });
+          if violations = [] then Verdict.Accepted input
+          else Verdict.Rejected { reason = guard; violations })
+  | Accept -> Ok (Verdict.Accepted input)
+  | Reject reason ->
+      emit (Rejected_by { reason });
+      Ok (Verdict.Rejected { reason; violations = [] })
 
 let run checked snap input =
   go (fun _ -> ()) (Check.policy_of checked) snap input
@@ -144,6 +183,14 @@ let step_to_string = function
       Printf.sprintf "take(%d): %s" count (ids_or_none selected)
   | Best_of { keys; selected } ->
       Printf.sprintf "best(%s): %s" keys (ids_or_none selected)
+  | Branched { condition; taken } ->
+      Printf.sprintf "if(%s): %s" condition
+        (if taken then "true, first branch" else "false, second branch")
+  | Guarded { guard; violations = [] } -> guard ^ ": accepted"
+  | Guarded { guard; violations } ->
+      Printf.sprintf "%s: rejected (violations: %s)" guard
+        (String.concat ", " violations)
+  | Rejected_by { reason } -> Printf.sprintf "reject: %s" reason
   | Packed { cost; budget; decisions; used; remaining } ->
       let decision (id, d) =
         match d with

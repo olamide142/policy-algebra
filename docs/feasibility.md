@@ -20,4 +20,6 @@ By induction, `0 ≤ rᵢ₊₁ ≤ rᵢ ≤ B`. With `remaining = rₙ` and `us
 
 **Conditions.** The claim is about accounting only. It needs a single resource, shares that are fixed before evaluation, and sums computed with checked arithmetic: `Value.checked_add` treats overflow as a failure, not wraparound. It says nothing about overlapping resources, shares that change between evaluations, or two policies selecting the same candidate. Those are later research (README §8.4).
 
+**Expressing shares in the algebra.** Since Phase 5a a share can be a context expression, such as `Expr.(sub capacity reserve)` or `Expr.(min_ capacity limit)`, evaluated once from the snapshot. Subtraction is checked, so a share computation that overflows is an error rather than a wrapped budget.
+
 **Tested** by law `B1`, which splits a random budget into two shares, packs disjoint halves of a random set, and checks the total. Counterexample `C2` shows why the shares are needed: two packers given the full budget `5` each use `4`.

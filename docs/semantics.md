@@ -12,7 +12,9 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 `eval(s, x, e)`:
 - `Int n` → `n`; `Bool b` → `b`.
 - `Field f` → `get f s x`, or `Missing_feature(f, id x)` if absent.
-- `Ctx c` → `eval_ctx(s, c)`; `Ctx_int n` → `n`; `Ctx_field f` → `get f s`, or `Missing_feature(f, none)`.
+- `Snapshot f` → `get f s`, or `Missing_feature(f, none)`.
+- `Ctx e` → evaluate the context expression `e` against `s` alone. A context expression is an expression whose candidate type is the abstract `scope`, so it can read only snapshot features and literals. Its errors report no candidate.
+- `Arith(op, l, r)` → evaluate `l`, then `r`; `Add` and `Sub` are checked (signed 64-bit overflow → `Overflow`), `Min` and `Max` cannot fail.
 - `Cmp(op, l, r)` → evaluate `l`, then `r`, then compare with `Int64.compare`.
 - `And(l, r)` → `l`; if false, `false` without evaluating `r`; else `r`. `Or` dually. `Not`.
 
@@ -26,9 +28,23 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
 
 ## Composition
 - `Id` returns its input. `Then(P, Q)` evaluates `P`, then `Q` on its result; an error in `P` is the result.
+- **If(c, P, Q)**: evaluate the context predicate `c` once; if that fails, that is the result. Otherwise evaluate only `P` (if `c` is true) or only `Q`.
+- **Both(P, Q)**: evaluate `P`, then `Q`, on the same input; the result is the pair. An error in `P` means `Q` is not evaluated. **Fst** / **Snd** project a pair.
+- `partition p` is `Both(Filter p, Filter (not p))` (derived).
+
+## Verdicts
+- **Guard(p)** on a selection `S`: evaluate `p` for each candidate of `S`, in order, stopping at the first error. If every result is true, `Accepted S`; otherwise `Rejected { reason = "guard(p)"; violations }`, where the violations are the candidates with `false`, in order. `S` is never changed.
+- **Accept** wraps its input as `Accepted`. **Reject(r)** ignores its input and returns `Rejected { reason = r; violations = [] }`.
+- A rejection is a successful evaluation. Errors are reserved for invalid input.
+
+## Proposals
+`Proposal.make ~version P s x` evaluates the context expression `version` against `s`, then `P` (traced). It records the version, `P`'s printed form and read set, the decision and the trace. `Proposal.validate ~current_version` fails with `Stale_snapshot` unless the versions are equal.
 
 ## Observable output
 The decision value: the ordered IDs of a candidate set, ranking or selection; for an allocation, the ordered selected IDs plus `used` and `remaining`. Traces and error messages are diagnostics and are not part of the equivalence used by law tests.
+
+## Units
+Comparison and arithmetic operands must have equal declared units (`Check`). A literal adopts its partner's unit; an arithmetic result carries its operands' unit. Units are compared by name only: no instant/duration distinction, no conversion.
 
 ## Not guaranteed
 Optimality of greedy packing; dimensional correctness beyond declared-unit equality; purity of adapter getters (assumed); any property of a proposal once it leaves the evaluator (freshness, commit).

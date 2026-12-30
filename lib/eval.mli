@@ -9,6 +9,9 @@
     error stops evaluation and is returned. Rank keys are evaluated once per
     candidate before sorting. Every packing cost is evaluated.
 
+    [if_] evaluates its condition once, then only the chosen branch. [both] runs
+    its first component, then its second, on the same input.
+
     The trace is a diagnostic, not part of the decision: law tests compare
     decisions, never traces. *)
 
@@ -25,6 +28,10 @@ type step =
       used : int64;
       remaining : int64;
     }
+  | Branched of { condition : string; taken : bool }
+      (** [taken] is the value of the condition: [true] ran the first branch. *)
+  | Guarded of { guard : string; violations : string list }
+  | Rejected_by of { reason : string }
 
 val run : ('s, 'a, 'b) Check.checked -> 's -> 'a -> ('b, Error.t) result
 

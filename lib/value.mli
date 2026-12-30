@@ -24,3 +24,6 @@ end
 
 val checked_add : int64 -> int64 -> int64 option
 (** [checked_add a b] is [Some (a + b)], or [None] on signed 64-bit overflow. *)
+
+val checked_sub : int64 -> int64 -> int64 option
+(** [checked_sub a b] is [Some (a - b)], or [None] on signed 64-bit overflow. *)

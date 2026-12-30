@@ -29,3 +29,42 @@ val argmin : key:('s, 'c) expr -> ('s, 'c) to_one
 
 val argmax : key:('s, 'c) expr -> ('s, 'c) to_one
 (** [rank [desc key] >>> take 1]. *)
+
+(** {1 Derived features}
+
+    Built with checked arithmetic; overflow is an evaluation error. Units are
+    checked by name only, so [now] and [arrival] must share a unit. *)
+
+val waiting_time : now:('s, 'c) expr -> arrival:('s, 'c) expr -> ('s, 'c) expr
+(** [now - arrival]. *)
+
+val slack :
+  deadline:('s, 'c) expr ->
+  now:('s, 'c) expr ->
+  remaining:('s, 'c) expr ->
+  ('s, 'c) expr
+(** [deadline - now - remaining]: how long a candidate can wait and still meet
+    its deadline, if its remaining-work estimate is right. *)
+
+(** {1 More named policies} *)
+
+val oldest_waiting :
+  now:('s, 'c) expr ->
+  arrival:('s, 'c) expr ->
+  sequence:('s, 'c) expr ->
+  ('s, 'c) to_one
+(** Longest waiting time, FIFO among ties. Not the same as FIFO: waiting time
+    uses arrival timestamps, FIFO uses queue sequence. *)
+
+val least_slack :
+  deadline:('s, 'c) expr ->
+  now:('s, 'c) expr ->
+  remaining:('s, 'c) expr ->
+  sequence:('s, 'c) expr ->
+  ('s, 'c) to_one
+(** Least laxity first, FIFO among ties. *)
+
+val best_fit : capacity:('s, 'c) expr -> demand:('s, 'c) expr -> ('s, 'c) to_one
+(** Placement: among candidates (resources) whose [capacity] covers the
+    [demand], the one that leaves the least unused capacity. Typically [demand]
+    is a snapshot feature (the item being placed). *)

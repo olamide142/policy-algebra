@@ -16,3 +16,18 @@ let highest_priority ~priority ~sequence =
 
 let argmin ~key = rank [ asc key ] >>> first
 let argmax ~key = rank [ desc key ] >>> first
+let waiting_time ~now ~arrival = Expr.sub now arrival
+let slack ~deadline ~now ~remaining = Expr.(sub (sub deadline now) remaining)
+
+let oldest_waiting ~now ~arrival ~sequence =
+  rank [ desc (waiting_time ~now ~arrival); asc sequence ] >>> first
+
+let least_slack ~deadline ~now ~remaining ~sequence =
+  rank [ asc (slack ~deadline ~now ~remaining); asc sequence ] >>> first
+
+(* Filter first, so the subtraction below is never negative for a candidate
+   that is ranked. *)
+let best_fit ~capacity ~demand =
+  filter Expr.(ge capacity demand)
+  >>> rank [ asc (Expr.sub capacity demand) ]
+  >>> first

@@ -7,3 +7,7 @@ let n =
 let flag =
   Feature.candidate ~namespace:"cf" ~name:"flag" ~ty:Value.Bool
     ~measure:Unitless (fun () (x : int) -> Some (x > 0))
+
+let cap_snapshot =
+  Feature.snapshot ~namespace:"cf" ~name:"cap" ~ty:Value.Int ~measure:Unitless
+    (fun () -> Some 1L)

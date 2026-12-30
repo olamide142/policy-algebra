@@ -1,6 +1,6 @@
 # ADR 0002 — Typed symbolic policies and a separate validation pass
 
-Status: accepted (2026-12-30)
+Status: accepted (2026-12-30); decision 2 (context expressions) superseded by [ADR 0005](0005-decision-vocabulary.md)
 
 ## Context
 README §5 asks for policies as inspectable typed data, rejection of ill-shaped compositions, and explicit handling of invalid parameters and units, without exceptions on expected invalid input.
