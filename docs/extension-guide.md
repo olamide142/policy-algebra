@@ -24,6 +24,7 @@ Write a function that composes existing primitives, as in `lib/named.ml`. Add a 
 1. Define your memory type, and declare its cells with `Memory.register` (one value) or `Memory.table` (one value per candidate ID). Accessors must be pure; setters return a new memory.
 2. Read domain features in the decision through `Env.lift` / `Env.lift_snapshot`, and memory through `Env.register` / `Env.table` (declare a table's default for missing entries explicitly).
 3. Write the decision as an ordinary policy, choose the `Outcome` summarizer matching its result type, and write the transition with `Transition.set`, `set_each`, `when_` and `all`. Transitions may read `Env.accepted`, `Env.selected_count` and `Env.was_selected`; decisions may not.
-4. Check with `Stateful.check`, then run `Stateful.step` (keep the proposed memory only if you commit the decision) or `Stateful.simulate`.
+4. If something other than the decision changes the memory (an access, an arrival), add an event transition with `Stateful.on_event` and apply events with `Stateful.react`. See `examples/cache.ml`.
+5. Check with `Stateful.check`, then run `Stateful.step` (keep the proposed memory only if you commit the decision) or `Stateful.simulate`.
 
-See `examples/round_robin.ml` and `examples/rate_limiter.ml`.
+See `examples/round_robin.ml`, `examples/rate_limiter.ml`, `examples/token_bucket.ml`, `examples/retry_backoff.ml` and `examples/cache.ml`.

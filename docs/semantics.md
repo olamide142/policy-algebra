@@ -60,6 +60,8 @@ A stateful policy is `(decide, observe, transition)`. One step, from snapshot `s
 
 Every right-hand side is evaluated against the same environment (pre-step memory and outcome), and the first error stops the step. Then, if any cell is written more than once, the step fails with `Conflicting_write` (the first repeated cell, in evaluation order). Otherwise all writes are applied. The result does not depend on the order of `all`'s elements.
 
+**Events.** `react ~memory s E` applies the `on_event` transition (default `unchanged`) to `Env.after (Env.before s m) o`, where `o` selects the candidates of `E` in order and is accepted. It uses the same transition semantics and errors as above. No decision is evaluated.
+
 **Simulation.** `simulate ~init [(s₁, X₁); …]` runs the steps in order, each from the previous step's `m'`. It returns every `(yᵢ, mᵢ)`, or the index and error of the first failing step.
 
 **Check.** `Stateful.check` reports the decision's `Check` errors, transition unit and expression errors (a right-hand side's unit must equal its cell's; a literal adopts it), feature conflicts across decision and transition, and `Outcome_read_in_decision`.

@@ -146,3 +146,24 @@ let () =
             | Error e -> Error.to_string e)
       | Error es -> fail es)
     [ (3L, 900L, 500L); (4L, 200L, 500L); (8L, 900L, 500L) ]
+
+module Cache = Policy_algebra_examples.Cache
+
+let () =
+  print_newline ();
+  print_endline "Cache eviction with event-driven history (capacity 3)";
+  print_endline "=====================================================";
+  let accesses = [ "a"; "a"; "a"; "b"; "c"; "d"; "b"; "e"; "a"; "c" ] in
+  Printf.printf "accesses: %s\n" (String.concat " " accesses);
+  List.iter
+    (fun (name, policy) ->
+      Printf.printf "%s: %s\n" name (Stateful.to_string policy);
+      match Cache.run policy ~capacity:3 accesses with
+      | Error e -> Printf.printf "  error: %s\n" e
+      | Ok evictions ->
+          Printf.printf "  evictions: %s\n"
+            (String.concat " "
+               (List.map2
+                  (fun k -> function None -> k | Some e -> k ^ "(-" ^ e ^ ")")
+                  accesses evictions)))
+    [ ("LRU", Cache.lru); ("LFU", Cache.lfu) ]

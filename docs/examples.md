@@ -157,6 +157,14 @@ rank(max(0, ((current * metric) - (replicas * target))) asc, replicas asc) >> ta
   3 replicas at 900 millicpu, target 500: scale to 6 (closed form 6)
   4 replicas at 200 millicpu, target 500: scale to 2 (closed form 2)
   8 replicas at 900 millicpu, target 500: scale to 10 (closed form 15)
+
+Cache eviction with event-driven history (capacity 3)
+=====================================================
+accesses: a a a b c d b e a c
+LRU: decide: rank(last_access asc) >> take(1); transition: unchanged; on event: last_access[selected] := now
+  evictions: a a a b c d(-a) b e(-c) a(-d) c(-b)
+LFU: decide: rank(count asc, last_access asc) >> take(1); transition: count[selected] := 0; on event: count[selected] := (count + 1); last_access[selected] := now
+  evictions: a a a b c d(-b) b(-c) e(-d) a c(-b)
 ```
 
 ```sh
@@ -165,13 +173,13 @@ dune exec bench/bench.exe   # timings vary by machine
 
 ```text
        n  rank+take ms      reads       best ms      reads  same decision
-    1000          0.44       2000          0.16       2000  true
-   10000          6.03      20000          0.37      20000  true
-  100000         76.14     200000          6.96     200000  true
- 1000000       1146.71    2000000         41.13    2000000  true
+    1000          0.48       2000          0.17       2000  true
+   10000          6.46      20000          0.56      20000  true
+  100000         95.85     200000          8.23     200000  true
+ 1000000       1320.63    2000000         67.79    2000000  true
 
        n       filter ms  filter traced ms
-    1000            0.02            0.03
-   10000            1.35            1.08
-  100000            5.49           17.69
+    1000            0.05            0.04
+   10000            2.14            2.64
+  100000            5.69           24.40
 ```

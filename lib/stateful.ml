@@ -9,14 +9,21 @@ type ('s, 'm, 'c, 'b) t = {
   decide : (('s, 'm, 'c) Env.t, 'c Candidate_set.t, 'b) Policy.t;
   observe : 'b -> 'c Outcome.t;
   transition : ('s, 'm, 'c) Transition.t;
+  on_event : ('s, 'm, 'c) Transition.t;
 }
 
-let make ~decide ~observe ~transition = { decide; observe; transition }
+let make ~decide ~observe ~transition =
+  { decide; observe; transition; on_event = Transition.unchanged }
+
+let on_event t p = { p with on_event = t }
 
 let to_string p =
-  Printf.sprintf "decide: %s; transition: %s"
+  Printf.sprintf "decide: %s; transition: %s%s"
     (Inspect.to_string p.decide)
     (Transition.to_string p.transition)
+    (match p.on_event with
+    | Transition.All [] -> ""
+    | t -> "; on event: " ^ Transition.to_string t)
 
 type ('s, 'm, 'c, 'b) checked = {
   policy : ('s, 'm, 'c, 'b) t;
@@ -37,11 +44,14 @@ let check p =
   in
   let cross_conflicts =
     Check.feature_conflicts
-      (Inspect.feature_uses p.decide @ Transition.features p.transition)
+      (Inspect.feature_uses p.decide
+      @ Transition.features p.transition
+      @ Transition.features p.on_event)
   in
   let errors =
     decide_errors
     @ Transition.errors p.transition
+    @ Transition.errors p.on_event
     @ outcome_reads
     @ List.filter (fun e -> not (List.mem e decide_errors)) cross_conflicts
   in
@@ -68,3 +78,10 @@ let simulate c ~init steps =
             go (i + 1) memory ((decision, memory) :: acc) rest)
   in
   go 0 init [] steps
+
+(* An event is applied like a decision's transition, with the involved
+   candidates standing in for the selection. No decision is evaluated, so
+   nothing here can read a decision. *)
+let react c ~memory snapshot events =
+  let env = Env.after (Env.before snapshot memory) (Outcome.of_set events) in
+  Transition.apply env c.policy.on_event

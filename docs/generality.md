@@ -1,4 +1,4 @@
-# Generality benchmark: status after Phase 5c
+# Generality benchmark: status after Phase 5d
 
 The research question in README §1 and §15 is whether a small set of primitives can express a substantial range of decision policies. This file records, for each benchmark policy in README §15.4–15.7, whether the current algebra expresses it, which constructors it uses, and what is missing. Update it when the vocabulary changes.
 
@@ -7,7 +7,7 @@ The research question in README §1 and §15 is whether a small set of primitive
 - **D**: the *decision step* is expressible, but the policy also needs state, timers or a mechanism outside the algebra (for example maintaining access history).
 - **N**: not expressible; the missing capability is named.
 
-Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break), `take`/`best`, `greedy_pack`, `if_`, `both`/`fst_`/`snd_`, `guard`/`accept`/`reject`; expressions with comparisons, logic and checked `add`/`sub`/`mul`/`div_floor`/`div_ceil`/`min`/`max` over a unit algebra; snapshot-scoped context expressions. State: memory registers and tables, read as features; transitions `set`, `set_each`, `when_`, `all`, driven by the decision's outcome.
+Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break), `take`/`best`, `greedy_pack`, `if_`, `both`/`fst_`/`snd_`, `guard`/`accept`/`reject`; expressions with comparisons, logic and checked `add`/`sub`/`mul`/`div_floor`/`div_ceil`/`min`/`max` over a unit algebra; snapshot-scoped context expressions. State: memory registers and tables, read as features; transitions `set`, `set_each`, `when_`, `all`, driven by the decision's outcome or by events (`on_event`).
 
 ## Resource management (§15.4)
 
@@ -16,8 +16,8 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | FIFO | E | `rank [asc seq] >>> take 1` |
 | Round robin | E (stateful) | least recently served: `rank [asc last_served; asc seq] >>> take 1`; transition `last_served[selected] := now` (`examples/round_robin.ml`, law ST3) |
 | SJF | E | `rank [asc duration; asc seq] >>> take 1` |
-| LRU (victim choice) | D | `rank [asc last_access] >>> take 1`. History is updated by *accesses*, not by the eviction decision; transitions driven by other events are missing. |
-| LFU (victim choice) | D | `rank [asc access_count] >>> take 1`; counters are updated by accesses, as for LRU |
+| LRU | E (stateful) | decide `rank [asc last_access] >>> take 1`; on access event `last_access := now` (`examples/cache.ml`, law CA1) |
+| LFU | E (stateful) | decide `rank [asc count; asc last_access] >>> take 1`, reset the evicted entry's count; on access event `count := count + 1; last_access := now` (law CA2) |
 | Best fit | E | `filter (capacity >= demand) >>> rank [asc (capacity - demand)] >>> take 1` (`Named.best_fit`) |
 | Fair share | N | max-min or weighted fairness: iterative, multi-resource allocation |
 | Rate limiting | E (stateful) | GCRA: `if_ (tat <= now + τ) (... >>> accept) (reject "rate limited")`; transition `when accepted: tat := max(tat, now) + T` (`examples/rate_limiter.ml`, laws ST4, ST5). Also as a token bucket with unit-checked refill `(now − last) × rate`, in tick × token/tick (`examples/token_bucket.ml`, laws TB1, TB2). |
@@ -62,11 +62,11 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 
 | | E | D | N | Total |
 |---|---:|---:|---:|---:|
-| Resource management | 7 | 3 | 2 | 12 |
+| Resource management | 9 | 1 | 2 | 12 |
 | Networking and reliability | 1 | 4 | 3 | 8 |
 | Authorization | 0 | 1 | 1 | 2 |
 | Learning and control | 0 | 0 | 7 | 7 |
-| **All** | **8** | **8** | **13** | **29** |
+| **All** | **10** | **6** | **13** | **29** |
 
 16 of 29 benchmark policies have an expressible decision step, using 14 policy constructors, one expression language and four transition constructors. Only one constructor was added specifically for a benchmark family (`If`, for admission gates); best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
 
@@ -78,11 +78,10 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Explicit randomness | 3 (epsilon-greedy, bandits, reinforcement learning; also retry jitter) |
 | Multi-resource or iterative allocation | 3 |
 | Numeric (non-selection) decision outputs, fixed-point gains | 2 (PID, robust control) |
-| Transitions driven by events other than the decision | 2 (LRU, LFU) |
 | Four-valued decisions and combining operators | 2 |
 | History windows (aggregates over past steps) | 1 (autoscaling stabilization) |
 | Graph traversal | 1 |
 | Aggregate (set-level) guards | 1 |
 | Partial orders (non-transitive preference) | 1 |
 
-**After Phase 5c.** No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. The smaller, well-scoped extensions are event-driven transitions (LRU, LFU) and numeric decision outputs. The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.
+**After Phase 5d.** Event-driven transitions closed LRU and LFU. No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. The smallest well-scoped extension left is numeric decision outputs (PID). The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.

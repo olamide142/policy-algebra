@@ -8,12 +8,21 @@
 
     The step is pure. The new memory is a {e proposal}: whether to keep it is
     the caller's decision (a runtime may discard it if the decision is not
-    committed). {!simulate} is a reference simulator that commits every step. *)
+    committed). {!simulate} is a reference simulator that commits every step.
+
+    {b Events} (ADR 0008). Some state changes are caused by something other than
+    the policy's decision. For example, a cache's access history changes on
+    every access, while the policy only decides evictions. Such events are
+    applied with {!react}: the [on_event] transition runs with the event's
+    candidates as the outcome's selection, so [set_each] writes once per
+    involved candidate, and [Env.was_selected] means "involved in the event". No
+    decision is evaluated. *)
 
 type ('s, 'm, 'c, 'b) t = private {
   decide : (('s, 'm, 'c) Env.t, 'c Candidate_set.t, 'b) Policy.t;
   observe : 'b -> 'c Outcome.t;
   transition : ('s, 'm, 'c) Transition.t;
+  on_event : ('s, 'm, 'c) Transition.t;
 }
 
 val make :
@@ -21,7 +30,12 @@ val make :
   observe:('b -> 'c Outcome.t) ->
   transition:('s, 'm, 'c) Transition.t ->
   ('s, 'm, 'c, 'b) t
-(** [observe] should be one of the {!Outcome} summarizers. *)
+(** [observe] should be one of the {!Outcome} summarizers. The event transition
+    is {!Transition.unchanged}; set it with {!on_event}. *)
+
+val on_event :
+  ('s, 'm, 'c) Transition.t -> ('s, 'm, 'c, 'b) t -> ('s, 'm, 'c, 'b) t
+(** [on_event t p] is [p] with event transition [t] (replacing any). *)
 
 val to_string : ('s, 'm, 'c, 'b) t -> string
 
@@ -29,9 +43,10 @@ type ('s, 'm, 'c, 'b) checked
 
 val check :
   ('s, 'm, 'c, 'b) t -> (('s, 'm, 'c, 'b) checked, Error.t list) result
-(** Every error of {!Check.policy} on [decide] and of {!Transition.errors}, plus
-    feature conflicts across both, plus {!Error.Outcome_read_in_decision} for
-    each outcome feature the decision reads. *)
+(** Every error of {!Check.policy} on [decide] and of {!Transition.errors} on
+    both transitions, plus feature conflicts across all three, plus
+    {!Error.Outcome_read_in_decision} for each outcome feature the decision
+    reads. *)
 
 val step :
   ('s, 'm, 'c, 'b) checked ->
@@ -48,3 +63,13 @@ val simulate :
 (** Run the steps in order, committing each step's memory. Returns each step's
     decision and the memory after it, or the index (from 0) and error of the
     first failing step. Deterministic: same inputs, same history. *)
+
+val react :
+  ('s, 'm, 'c, 'b) checked ->
+  memory:'m ->
+  's ->
+  'c Candidate_set.t ->
+  ('m, Error.t) result
+(** [react c ~memory s events] applies [on_event] for the events (candidates
+    involved, in order), against [memory] and snapshot [s]. Same simultaneous
+    semantics and errors as a decision's transition. *)

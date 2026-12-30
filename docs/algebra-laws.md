@@ -113,6 +113,8 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 | ST3 | round robin over a fixed set of `n` workers, with strictly increasing `now`, serves each exactly once in every `n` consecutive steps | `ST3` |
 | ST4 | the GCRA limiter agrees with an independent implementation, and accepted times satisfy `aⱼ − aᵢ ≥ (j − i − (B − 1))·T` | `ST4` |
 | ST5 | a rejected request leaves the limiter's memory unchanged | `ST5` |
+| CA1 | the LRU cache (eviction decision plus access events) evicts exactly what a recency-ordered list evicts | `CA1` |
+| CA2 | the LFU cache (ties by least recent access; count reset on eviction) evicts exactly what a count-and-recency table evicts | `CA2` |
 
 **ST2.** By the two-phase semantics: right-hand sides are evaluated against the same pre-step memory, so their values do not depend on order. Writes go to distinct cells (otherwise the step fails whatever the order), and writes to distinct cells commute.
 
