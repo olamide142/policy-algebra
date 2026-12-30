@@ -44,7 +44,7 @@ Each erroring node is identified by its printed form (`Expr.to_string`), which i
 An assumption set `A` gives each feature `f` a fact `(R_f, m_f)`, a range `R_f ⊆ ℤ` and a missingness flag:
 - **from contracts** (`Analysis.of_registry`): `R_f` is the contract's `range`, or all of `ℤ₆₄` if it has none; `m_f` is true unless the contract says `Never_missing`;
 - **otherwise:** `R_f = ℤ₆₄` and `m_f = true` (unknown);
-- **explicitly:** `assume_feature`, or `assume_name` for memory invariants (§6);
+- **explicitly:** `assume_feature`, or `assume_name` for memory invariants (§8);
 - **for aggregates:** an optional bound `N` on the number of candidates.
 
 The admissible valuations are
@@ -141,20 +141,30 @@ An abstract environment `E` maps features to facts `(R, m)`, or is `Unreachable`
 
 *Evidence:* **Proof (Lean)** `assumeSound`, by induction on `b`. The comparison case uses that `x ⋈ y` with `y ∈ [c, d]` implies `x` is in the half-line given by `bound_for` (`boundFor_sound`). The test AN17 pins every comparison and negation at its boundary, and AN-P checks random connectives against concrete runs.
 
-**A precondition of `update`.** `update` turns a fact with an empty range into `Unreachable`. That is sound only if the fact does not allow a missing value, since a missing value is still possible when the range is empty. Every caller meets this: refinement narrows a feature only after an evaluation has read it, so it is present (`present` sets `missing = false`). The Lean lemma `inEnv_update` states the precondition.
+**`update` and unreachability.** `update` turns a fact into `Unreachable` only when its range is empty **and** it does not allow a missing value: a missing value is still possible when the range is empty. Until M4 the test was the range alone, which is sound only under a caller discipline (refinement narrows a feature only after an evaluation has read it, so it is present). The invariant is now in `update` itself, so the Lean lemma `inEnv_update` has no side condition and no caller has to meet one (ADR [0025](adr/0025-policy-formalization.md)).
 
-**Policies.** The walk threads an environment and a *path*, the conditions known to hold on reaching a stage:
-- `filter p`: later stages see `assume(E, p, true)`, and the path gains `p`;
-- `if_ c P Q`: `P` sees `assume(E, c, true)` and `Q` sees `assume(E, c, false)`; afterwards, the join;
-- `both`: the join of both branches;
+**Policies.** The walk threads **two** environments and a *path*, the conditions known to hold on reaching a stage:
+- the **candidate environment** `E`, what holds of every candidate that reaches the stage. Candidate expressions (filters, keys, costs, demands, guards, aggregated expressions) are analysed under it;
+- the **context environment** `C`, what holds of the snapshot. Context expressions (`greedy_pack`'s budget, `pack`'s limits, `compute`, `if_` conditions, `min_of`/`max_of` defaults, `require` thresholds) are analysed under it.
+
+The stages refine them as follows:
+- `filter p`: later stages see `assume(E, p, true)`, and the path gains `p`. **`C` is unchanged**: a context expression is evaluated whether or not any candidate passed the filter;
+- `if_ c P Q`: `P` sees `assume(E, c, true)` and `assume(C, c, true)`; `Q` the `false` versions; afterwards, the joins. Refining `E` by a context condition needs A7 below;
+- `both`: the joins of both branches;
 - `guard`: no refinement, since a violation is not a failure;
 - packing and aggregates: they add their implicit checks: negative cost or budget, and a partial-sum overflow for `sum` (`x × [0, N]`, or Possible if `N` is unknown).
 
 Packing's own subtraction `remaining − c` cannot fail: `0 ≤ c ≤ remaining` is checked first (Proof, comment in `allocation.ml`).
 
-**Theorem S3.** S1 holds for every expression site of a policy, under the environment the walk computes for it, for every candidate set whose candidates' valuations are admissible.
+**Assumption A7 (context consistency).** An `if_` condition has the same value under a candidate's valuation as under the snapshot's. A context expression reads only the snapshot (OCaml's abstract `scope` type), so this holds when the candidate valuation includes the snapshot's values, as `Expr.eval` does.
 
-*Evidence:* Sketch: a stage's expressions are evaluated only on candidates that passed the earlier filters. A filter's predicate evaluated to `true` on them, so S2 applies. **This needs A3**, because the later read must see the same value the filter saw. Test AN-P.
+**Theorem S3.** For a well-formed policy, every evaluation whose snapshot lies in `γ(C)` and whose candidates lie in `γ(E)` either succeeds, with its output candidates in the output candidate environment and its snapshot in the output context environment, or fails with an error whose kind is flagged (not Impossible) among the walk's checks.
+
+*Evidence:* **Proof (Lean)** `s3` (`formal/PolicyAlgebra/PolicyAnalysis.lean`), by induction on the policy, about the Lean model of `Eval` (`Policy.lean`) and of the walk. Hypotheses: A4 for the snapshot and the candidates, draws within their bound, A7, the candidate bound `N` for sums, well-formedness (counts non-negative, distinct resource names, 64-bit literals). A3 is built in: valuations are functions. Test AN-P and AN20.
+
+**Counterexample C18: one environment is unsound.** Before M4, the walk used a single environment for both kinds of expression. Then `filter (cap ≤ 10) >>> compute (cap + (max_int − 10))`, with `cap ∈ [0, max_int]`, was Proven safe: the filter narrowed `cap` to `[0, 10]` for the `compute`. But `compute` reads the snapshot, and on an input where no candidate passes, `cap` can be anything, so the addition overflows. The same holds for a `min_of` default. Lean: `c18_old_safe` (the old walk flags nothing), `c18_fails` (both policies fail), `c18_flagged` (the corrected walk flags them). The OCaml analysis was corrected (ADR [0025](adr/0025-policy-formalization.md)); AN20 checks, exhaustively over a grid of filters and capacities, that nothing Proven safe fails.
+
+**Known incompleteness.** A context site's path still records the filters before it, so the witness search only tries values that pass them. For C18-like policies the verdict is therefore Inconclusive, not Proven unsafe. This loses precision, never soundness: the checks themselves are computed under `C`.
 
 ## 6. Verdicts
 
@@ -166,19 +176,24 @@ Packing's own subtraction `remaining − c` cannot fail: `0 ≤ c ≤ remaining`
 
 **Theorem V1 (proven safe).** If the verdict is Proven safe, then for every admissible valuation, and for policies every admissible candidate set, evaluation does not fail with a §1 kind.
 
-*Evidence:* Proof from S1–S3, since no check is Possible or Certain at any reachable node. **Assumptions:** A3, A4, and for sums, the candidate bound. For expressions, **Proof (Lean)** `v1_safe`, `v1_safeB`, `v1_safeQ`: if every check of `⟦e⟧♯(top_env contracts)` is Impossible, then every valuation the contracts admit evaluates without error. For policies, still Proof by hand from S3, which is a sketch.
+*Evidence:* Proof from S1–S3, since no check is Possible or Certain at any reachable node. **Assumptions:** A3, A4, and for sums, the candidate bound. For expressions, **Proof (Lean)** `v1_safe`, `v1_safeB`, `v1_safeQ`: if every check of `⟦e⟧♯(top_env contracts)` is Impossible, then every valuation the contracts admit evaluates without error. For policies, **Proof (Lean)** `v1_policy`, from S3: if every check of the walk from `top_env` is Impossible, every admissible evaluation succeeds (same hypotheses as S3).
 
 **Theorem V2 (proven unsafe).** If the verdict is Proven unsafe with witness `ρ`, then `ρ ∈ Adm(A)`, and evaluating the site under `ρ` after the path's conditions fails.
 
-*Evidence:* Proof:
-- The witness's values are drawn from the site's environment, which `γ` keeps inside `Adm`.
-- The failure is observed by running the evaluator.
+*Evidence:* **Proof (Lean)** `v2`, `v2B`, `v2Q` (`formal/PolicyAlgebra/Witness.lean`):
+- Environments only refine: `assume_le`, `walk_le`. Every environment the walk computes is below `top_env`.
+- A witness whose values lie in the facts of an environment below `top_env`, completed by any admissible valuation for the features it does not mention, is admissible (`ov_admissible`). This needs some admissible valuation to exist, which is a hypothesis.
+- The path conditions and the failure are observed by re-evaluation, as `search` does.
+
+The features a witness does not mention read as missing in OCaml. `search` lists every dependency of the site and its path, so they are never read, and completing them changes nothing the evaluation sees: a Sketch. How `search` picks candidate values is not modelled and is not complete.
 
 For a policy, the failing evaluation is that of a set containing one candidate with the witness's values, for whom the path's filters hold. Test AN-W replays every witness through the *ordinary* evaluator with real getters.
 
 **No safety from search.** If the search finds nothing, the verdict is Inconclusive. L1, L2, L3 and L5 are expressions that never fail and are reported Inconclusive.
 
 **Runtime checks.** The evaluator checks every operation, always. `required_checks` lists every check that is not Impossible, and only the others may ever be elided by a backend.
+
+**Node-specific S1 (check elimination).** Removing each check that is Impossible at its own node does not change the result. **Proof (Lean)** `optI_eq`, `optB_eq`, `optQ_eq` (`formal/PolicyAlgebra/CheckElim.lean`): the evaluator `optI/B/Q`, which skips exactly those checks (an overflow test, a zero-divisor test, a missing-value test, a bound test), returns what the checked evaluator returns, value or error, for every valuation in `γ(E)`. So a compiler may drop any subset of the Impossible checks, each one individually. This is about the model; a backend that drops checks needs its own correspondence argument.
 
 ## 7. Bit widths
 
@@ -216,7 +231,11 @@ A stateful decision reads memory, and no contract describes memory. An **invaria
 
 Then every memory of every run satisfies the invariant, and the decision's analysis under the same assumptions holds at every step.
 
-*Evidence:* Sketch, by induction on the number of steps, using S1 for each write. AN18 shows the PID example safe, with its invariants (`integral ∈ ±500`, `prev_error ∈ ±1000`) inductive. A range the clamp does not maintain is reported "not shown".
+*Evidence:* The preservation argument is **Proof (Lean)** (`formal/PolicyAlgebra/Invariants.lean`):
+- `runEpochs_holds`: from a memory that satisfies a per-cell invariant, every memory committed by a run of decision and event epochs satisfies it, if every write site writes a value in range whenever the memory it reads satisfies the invariant (`TrInv`). A failed epoch commits nothing (`runEpochs_error`).
+- `write_in_range`: the per-write check that `Analysis.transition` performs (written range ⊆ invariant range, under an environment containing the current memory) implies that condition for the write, by S1.
+
+The OCaml walk's threading of facts through `seq` and `all` (the join of old and written ranges) is not modelled; that it computes environments containing the memory is a Sketch. AN18 shows the PID example safe, with its invariants (`integral ∈ ±500`, `prev_error ∈ ±1000`) inductive. A range the clamp does not maintain is reported "not shown". Relational invariants (L6) are outside the theorem: `rel_counterexample` shows that `all [x := y, y := x]` breaks `x ≤ y` although each part keeps it.
 
 ## 9. Limitations and counterexamples
 
@@ -249,7 +268,7 @@ The objects and statements, in the order a proof assistant would need them. In t
 7. Verdicts: V1 (from S1–S3), V2 (by computation on the witness).
 8. Widths: W1. Invariants: M1.
 
-**Status (ADR [0024](adr/0024-formal-verification.md)).** Items 1–5, S2 from item 6, V1 for expressions, and W1 for expressions are machine-checked in Lean (`formal/`; [formal/ledger.md](formal/ledger.md)). S3, V2 and M1 are not formalized yet (milestone M4).
+**Status (ADR [0024](adr/0024-formal-verification.md), [0025](adr/0025-policy-formalization.md)).** Items 1–6, V1 for expressions and policies, V2, W1 for expressions, the node-specific form of S1, and the preservation part of M1 are machine-checked in Lean (`formal/`; [formal/ledger.md](formal/ledger.md)). W1 for policies, the witness search, and the OCaml transition walk are not.
 
 **Trusted, not covered by such proofs:** the OCaml code (`Wide`, `Interval`, `Analysis`, `Expr`). It is tested against the model: by the cross-language conformance tests ([formal/conformance.md](formal/conformance.md)), and by AN-S, AN-W, AN-B, AN-P and the decimal oracle. It is not derived from the model.
 
@@ -262,6 +281,7 @@ The objects and statements, in the order a proof assistant would need them. In t
 | AN-B | W1, against the decimal oracle; the oracle agrees with the evaluator |
 | AN-P | S2, S3 and V1 on random filters (`not`, `and`, `or`) followed by random keys, against `Eval` |
 | AN1–AN19 | Verdicts, ranges, widths, explanations, refinement at every boundary (AN17), the PID and DRF examples |
+| AN20 | C18: filters do not refine context expressions; exhaustive over filters `cap ⋈ k` and capacities, nothing Proven safe fails |
 | L1–L5 | Limitations, each with a check that the expression is in fact safe where the verdict is Inconclusive |
 
 **Mutation testing.** I introduced 26 faults into the domain, the transfer functions, the refinement, the verdict logic, the widths and the walk. Each is now caught by a test. Six survived at first, which led to:

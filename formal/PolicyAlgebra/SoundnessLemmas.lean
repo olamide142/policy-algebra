@@ -23,24 +23,24 @@ theorem nodeW_some (F : Key → Fact) (w : Option ℕ) : nodeW (some F) w = w :=
 
 theorem lookup_some (F : Key → Fact) (k : Key) : lookup (some F) k = F k := rfl
 
-/-- Updating a feature with a fact the valuation satisfies keeps it in `γ`.
-(An empty range with `missing` would make `update` unsound; callers never
-produce one, hence the hypothesis.) -/
+/-- Updating a feature with a fact the valuation satisfies keeps it in `γ`,
+for every fact: `update` makes the point unreachable only when the fact
+admits no value at all (an empty range that may not be missing). -/
 theorem inEnv_update {ρ : Valuation} {E : AEnv} {k : Key} {x : Fact} (hE : InEnv ρ E)
-    (hx : FactOK ρ k x) (hb : x.range = bot → x.missing = false) : InEnv ρ (update E k x) := by
+    (hx : FactOK ρ k x) : InEnv ρ (update E k x) := by
   obtain ⟨F, rfl⟩ := inEnv_some hE
   simp only [update]
   split_ifs with h
   · exfalso
-    have hm := hb h
+    obtain ⟨hr, hm⟩ := h
     obtain ⟨f, ty⟩ := k
     cases ty <;> simp only [FactOK, FactOKI, FactOKB] at hx
     · cases hv : ρ.int f with
       | none => rw [hv] at hx; simp [hm] at hx
-      | some v => rw [hv] at hx; rw [h] at hx; exact hx.2
+      | some v => rw [hv] at hx; rw [hr] at hx; exact hx.2
     · cases hv : ρ.bool f with
       | none => rw [hv] at hx; simp [hm] at hx
-      | some v => rw [hv] at hx; rw [h] at hx; exact hx
+      | some v => rw [hv] at hx; rw [hr] at hx; exact hx
   · intro k'
     by_cases hk : k' = k
     · subst hk; simpa using hx
@@ -91,12 +91,11 @@ theorem inEnv_present {ρ : Valuation} (fs : List String) :
     by_cases hm : (F (f, .int)).missing = true
     · simp only [hm, ↓reduceIte]
       apply inEnv_update hE
-      · have := hE (f, .int)
-        simp only [FactOK, FactOKI] at this ⊢
-        cases hv : ρ.int f with
-        | none => exact absurd hv (hfs f (List.mem_cons_self ..))
-        | some v => rw [hv] at this; exact this
-      · intro _; rfl
+      have := hE (f, .int)
+      simp only [FactOK, FactOKI] at this ⊢
+      cases hv : ρ.int f with
+      | none => exact absurd hv (hfs f (List.mem_cons_self ..))
+      | some v => rw [hv] at this; exact this
     · simp only [hm, Bool.false_eq_true, ↓reduceIte]; exact hE
 
 /-! ## Checks -/
@@ -249,8 +248,7 @@ theorem inEnv_refineLeaf {ρ : Valuation} {E : AEnv} {e : IExpr} {bound : Ival}
       simp only [FactOK, FactOKI, hv] at hf
       have hm : mem v (meet (F (f, .int)).range bound) := mem_meet hf.2 hb
       apply inEnv_update hE
-      · simp only [FactOK, FactOKI, hv]; exact ⟨hf.1, hm⟩
-      · intro hbot; simp only at hbot; rw [hbot] at hm; exact hm.elim
+      simp only [FactOK, FactOKI, hv]; exact ⟨hf.1, hm⟩
   | _ => exact hE
 
 /-! ## Rationals (Q♯1–Q♯5) -/

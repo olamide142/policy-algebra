@@ -389,6 +389,63 @@ let unit_tests =
              (fun (i : A.invariant) ->
                if i.preserved then None else Some i.cell)
              step.invariants));
+    t "AN20 filters do not refine context expressions (C18)" (fun () ->
+        (* A context expression is evaluated whether or not a candidate
+           passed the filter, so the filter's refinement of a snapshot
+           feature must not reach it. Exhaustively: whenever the analysis
+           says "safe", no snapshot in the assumed range and no candidate
+           set (here the empty one, which skips every filter) fails. *)
+        let capc : (snap, item, int64) Expr.t = Expr.snapshot fcap in
+        let a_ = facts [ (idcap, (0L, 10L)) ] in
+        let no_items = set_exn [] in
+        let context_sites =
+          [
+            ( "compute",
+              fun f ->
+                Policy.(f >>> compute Expr.(div_floor (ctx_int 100L) cap)) );
+            ( "min_of default",
+              fun f ->
+                Policy.(
+                  f
+                  >>> min_of Of_set a
+                        ~if_empty:Expr.(div_floor (ctx_int 100L) cap)) );
+          ]
+        in
+        List.iter
+          (fun (name, wrap) ->
+            List.iter
+              (fun op ->
+                for k = -2 to 12 do
+                  let p =
+                    wrap
+                      Policy.(
+                        filter (Expr.cmp op capc (Expr.int (Int64.of_int k))))
+                  in
+                  if (A.policy a_ p).verdict = A.Proven_safe then
+                    for v = 0 to 10 do
+                      match
+                        Eval.check_and_run p
+                          { cap = Some (Int64.of_int v) }
+                          no_items
+                      with
+                      | Ok _ -> ()
+                      | Error _ ->
+                          Alcotest.failf
+                            "%s, filter op %d: proven safe, fails at cap = %d"
+                            name k v
+                    done
+                done)
+              Expr.[ Lt; Le; Gt; Ge; Eq ])
+          context_sites;
+        (* The policy of C18 itself is not proven safe. *)
+        let p =
+          Policy.(
+            filter Expr.(ge capc (int 1L))
+            >>> compute Expr.(div_floor (ctx_int 100L) cap))
+        in
+        Alcotest.(check bool)
+          "C18 not proven safe" true
+          ((A.policy a_ p).verdict <> A.Proven_safe));
     (* ---- Limitations ---- *)
     t "L1 relational facts are lost: b - a > 0 after a < b" (fun () ->
         let p =

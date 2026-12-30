@@ -14,7 +14,7 @@ An external review of the repository (documentation and code; the reviewer did n
 | Feature getters are assumed pure | Stronger feature contracts and registry semantics | **Done** (ADR 0013, [feature-contracts.md](feature-contracts.md)). Contracts declare missingness, determinism, source, derivation, maximum age and range. An optional registry checks its own consistency and each use. Partiality, lineage and freshness analyses are provided. A debug audit evaluates getters twice and tests memory lens laws. It detects impurity and cannot prove purity. |
 | Single-resource allocation | Multidimensional feasibility | **Done** (ADR 0014, [multi-resource.md](multi-resource.md)). `Policy.pack` is vector greedy packing with `A·x ≤ b` guaranteed and verified, laws MR1–MR7 (it reduces to `greedy_pack` for one resource), and counterexamples showing it is not monotone in the constraints, not optimal and not scalarizable. Fair share, optimization and multi-bin placement remain open. |
 | Snapshot validation compares versions only | Authoritative resource revalidation at commit | **Planned.** `Proposal.validate` checks only the version. The intended extension is a commit-time check of the proposal's read set and resource claims against authoritative state. |
-| No portable serialization | A language-neutral policy IR | **Planned.** Not started. |
+| No portable serialization | A language-neutral policy IR | **Proposal only** ([proposals/portable-ir.md](proposals/portable-ir.md)); implementation held by the owner. |
 
 ## Direction
 The reviewer advises against starting the processor or Rust backend until the mathematics and semantics settle, because those will determine what a backend must support. This project follows that advice: hardware and alternative backends stay out of scope for now.
@@ -67,5 +67,27 @@ The reviewer advises against starting the processor or Rust backend until the ma
 | Reproducible commands, separate CI target | **Done** (`make -C formal …`; `.github/workflows/formal.yml`) |
 | JSON dependency only in the harness | **Done** (`yojson`, `:with-test`, linked only by `test/conformance/dune`) |
 | OCaml semantics and demos preserved | **Done** (no change under `lib/` or `examples/`) |
-| Portable IR | **Held** until M1–M3 are reviewed |
+| Portable IR | **Held** until M1–M3 are reviewed (M4 followed first) |
 | Remaining | M4 (policies, P1, P2, P4–P7, S3, V2, memory invariants); S1's conclusion 2 is proved per failure kind, while its per-node form is tested |
+
+## Formal verification, M4 (2026-12-31)
+
+M1–M3 were accepted as completed formal-model milestones, subject to CI reproduction (the formal workflow passed on `99b061a`) and their documented assumptions. M4 was requested before the portable IR.
+
+| Request | Status |
+|---|---|
+| Typed policy syntax and executable semantics in Lean | **Done** (`Policy.lean`: `Pol : Ty → Ty → Type`, `run`, in OCaml's evaluation order) |
+| Filtering, ranking, deterministic tie-breaking, selection, greedy packing, multi-resource allocation, aggregation, verdicts, composition | **Done** (all modelled; R1, R2 on distinct ids, G1, greedy feasibility, MR1, MR2, A1, A2, F1, F2, IF1–IF3, PR1, PR2 proved) |
+| Laws P1, P2, P4–P7 | **Done** (`Stateful.lean`; also P3 for composition trees) |
+| S3 and V2 | **Done** (`s3`, `v1_policy`; `v2`, `v2B`, `v2Q` for witnesses that pass re-evaluation). **Finding C18:** the OCaml policy walk was unsound; fixed with two environments (ADR 0025), test AN20 |
+| Memory invariants across epochs | **Done** for per-cell invariants (`runEpochs_holds`; failed epochs commit nothing). Relational invariants: checked counterexample |
+| Node-specific S1, for eliminating individual checks | **Done** (`optI_eq`, `optB_eq`, `optQ_eq`) |
+| Strengthen `Analysis.update` | **Done**: unreachable only if the range is empty and the value cannot be missing, in OCaml and Lean; `inEnv_update` lost its side condition |
+| Distinguish failure, rejection, empty selection, success | **Done** (separate in the model; `reject_succeeds`, `guard_empty`, `best_empty`, `take_empty`, `cands_rejected`, `run_error_isEval`) |
+| Conformance for policies, Boolean features, ranking, packing, aggregates, tables, stateful composition, events | **Done** (`policy` and `stateful` cases; seeds 1–5 × 21087 cases, 0 mismatches) |
+| Bit-exact draw conformance, separate from statistics | **Done** (`Random.lean`, `uniform` cases; the range contract is proved; uniformity is not claimed by the tests) |
+| Assumptions, boundaries, counterexamples, unsupported capabilities documented | **Done** (ledger, correspondence, README §5–§7, analysis.md, stateful-semantics.md) |
+| Axiom audit, no `sorry`, reproducible commands | **Done** (audit over all 3070 declarations; 144 ledger theorems named, every M4 theorem among them) |
+| Formal CI passes | Checked after push (see the commit's workflow run) |
+| Portable IR proposal | **Done**, proposal only: [proposals/portable-ir.md](proposals/portable-ir.md). Not implemented |
+| Remaining | W1 for policies; the witness search; the OCaml transition walk; R1–R5, H1–H9, C12–C15; analysis verdicts in conformance |

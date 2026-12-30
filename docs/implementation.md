@@ -105,7 +105,7 @@ graph TD
 | Contracts | `Contract`, `Registry`, `Audit` | what adapters promise about features; registry consistency, use checks, partiality, lineage, freshness; debug-mode audit of getters and memory lenses ([feature-contracts.md](feature-contracts.md)) |
 | Identity | `Cell` | structured, schema-owned memory identities (ADR 0016) and read/write footprints (ADR 0017) |
 | State | `Memory`, `Outcome`, `Env`, `Transition`, `Stateful`, `Compose` | declared memory cells; decision summaries; the stateful environment and its features; symbolic transitions and their deltas; step and reference simulator; composition of stateful policies |
-| Formal model (outside `lib/`) | `formal/PolicyAlgebra/*.lean` | a Lean 4 model of `Memory`/`Transition`/`Compose`, `Value`/`Expr`, `Interval`/`Analysis`, and machine-checked proofs of their laws; mapped module by module in [formal/correspondence.md](formal/correspondence.md) |
+| Formal model (outside `lib/`) | `formal/PolicyAlgebra/*.lean` | a Lean 4 model of `Memory`/`Transition`/`Compose`/`Stateful`, `Value`/`Expr`, `Interval`/`Analysis`, `Policy`/`Eval` and the collection modules, and `Value.uniform`, with machine-checked proofs of their laws; mapped module by module in [formal/correspondence.md](formal/correspondence.md) |
 
 Dependencies point one way. No core module imports an example, and nothing in `lib/` knows what a request, job, memory or money is.
 
@@ -275,7 +275,7 @@ If a getter returned `None` at step 3, `Candidate_set.filter` would stop and the
 | State | `test/stateful_tests.ml` | transition semantics, phase separation, defaults, and laws ST1–ST5 (replay, simultaneity, round-robin fairness, GCRA against a reference and its burst bound) |
 | Non-laws | `test/counterexamples.ml` | property 17: concrete witnesses that plausible transformations differ |
 | Typing | `test/compile_fail/` | ill-shaped policies must not compile; a positive control must. The rule in `test/dune` lists every library module's `.cmi` as a dependency, so add new modules there. |
-| Conformance | `test/conformance/gen.ml` + `formal/scripts/Conformance.lean` | the OCaml implementation against the Lean model's definitions, on seeded random and boundary cases: arithmetic, rationals, rounding, expression evaluation, the analysis's checks, ranges and widths, transitions. Not run by `dune test`; run by `make -C formal conformance` ([formal/conformance.md](formal/conformance.md)) |
+| Conformance | `test/conformance/gen.ml` + `formal/scripts/Conformance.lean` | the OCaml implementation against the Lean model's definitions, on seeded random and boundary cases: arithmetic, rationals, rounding, expression evaluation, the analysis's checks, ranges and widths, transitions, typed policies, stateful compositions with tables and events, and the random draw bit for bit. Not run by `dune test`; run by `make -C formal conformance` ([formal/conformance.md](formal/conformance.md)) |
 
 Property tests print their seed. Rerun one with `QCHECK_SEED=<n> dune test --force`.
 
@@ -289,7 +289,7 @@ When changing core code, also check that the tests can fail: temporarily break t
 - Integer comparison goes through `Int64.compare`, and rank keys through `Value.Q.compare`. Never negate or subtract to reverse an order.
 - Run `dune fmt` before committing. Formatting is pinned to ocamlformat 0.30.0.
 
-## 9. Known limitations (after formal milestones M1–M3)
+## 9. Known limitations (after formal milestones M1–M4)
 
 - **Missing:**
   - rationals are expression values only: there are no rational features, memory cells or decision outputs, and no fixed-point type with the scale in the type (ADR 0022);
@@ -307,6 +307,7 @@ When changing core code, also check that the tests can fail: temporarily break t
   - conflict detection in a transition is quadratic in the number of writes.
 - **External review:** findings and their status are tracked in [review-notes.md](review-notes.md).
 - **Assumed, not proved** (assumptions A1–A6, [stateful-semantics.md](stateful-semantics.md) §7): memory lens laws; truth of adapter-declared classifications (`~purity:Pure`, `Feature.Unsafe`); deterministic getters; feature contracts; summarizers that do not rescale numbers; seeds that are not adversarial. `Audit` can detect some violations in a run but cannot prove their absence.
-- **Machine-checked proofs cover a model, not the code.** D1–D5, L1–L2, T1–T8, P3, the arithmetic laws, the interval domain, S1, S2, and V1 and W1 for expressions are proved in Lean about a model of the semantics ([formal/README.md](formal/README.md), [ADR 0024](adr/0024-formal-verification.md)). The correspondence between that model and the OCaml code is tested by the conformance tests, not proved. Policy-level laws (P1, P2, P4–P7, S3), witnesses (V2) and memory invariants still carry hand-written proofs, sketches and property tests ([ADR 0020](adr/0020-evidence-and-assumptions.md), [formal/ledger.md](formal/ledger.md)).
+- **Machine-checked proofs cover a model, not the code.** D1–D5, L1–L2, T1–T8, P1–P7, the arithmetic laws, the interval domain, S1 (also node by node), S2, S3, V1, V2, W1 for expressions, the pure policy laws and per-cell memory invariants are proved in Lean about a model of the semantics ([formal/README.md](formal/README.md), ADRs [0024](adr/0024-formal-verification.md), [0025](adr/0025-policy-formalization.md)). The correspondence between that model and the OCaml code is tested by the conformance tests, not proved. W1 for policies, the witness search, the transition walk of `Analysis.transition`, and the remaining stateful claims (R1–R5, H1–H9, C12–C15) carry hand-written proofs, sketches and property tests ([ADR 0020](adr/0020-evidence-and-assumptions.md), [formal/ledger.md](formal/ledger.md)).
+- **The policy analysis loses precision at context sites.** Context expressions are analysed under the snapshot's environment, which filters do not refine (ADR 0025, C18). Their path still records the earlier filters, so the witness search can miss a failure that occurs when no candidate passes: such sites are Inconclusive rather than Proven unsafe ([analysis.md](analysis.md) §5).
 - **Schema identities are process-local** (generative ids); a portable format needs stable ones.
 - **Static analysis is coarse:** read and write sets are per cell name (a table is one cell), so the composition laws' side conditions are sufficient, not necessary.

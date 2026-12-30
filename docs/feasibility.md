@@ -12,7 +12,7 @@ For input candidates `C`, selected `A`, a mandatory per-candidate predicate `f`,
 ## Greedy packing invariant
 Let `r₀ = B ≥ 0`. At step `i` the scan accepts candidate `xᵢ` only if `0 ≤ c(xᵢ) ≤ rᵢ`, setting `rᵢ₊₁ = rᵢ − c(xᵢ)`; otherwise `rᵢ₊₁ = rᵢ`.
 
-By induction, `0 ≤ rᵢ₊₁ ≤ rᵢ ≤ B`. With `remaining = rₙ` and `used = B − rₙ`, this gives `0 ≤ used ≤ B`, `used + remaining = B`, and `used = Σ` of accepted costs. Every subtraction has `0 ≤ c ≤ r`, so none can overflow. (Tests: property 12; feasibility unit tests.)
+By induction, `0 ≤ rᵢ₊₁ ≤ rᵢ ≤ B`. With `remaining = rₙ` and `used = B − rₙ`, this gives `0 ≤ used ≤ B`, `used + remaining = B`, and `used = Σ` of accepted costs. Every subtraction has `0 ≤ c ≤ r`, so none can overflow. (Tests: property 12; feasibility unit tests. **Proof (Lean)** `greedy_feasible`, about the Lean model: the four facts above, the selection is a subsequence of the input, and there is one decision per candidate, in order; see [formal/ledger.md](formal/ledger.md).)
 
 ## Composition theorem (disjoint shares)
 **Claim.** Suppose policies `P₁ … Pₖ` each satisfy `0 ≤ usedᵢ ≤ bᵢ`, with shares `bᵢ ≥ 0` and `Σ bᵢ ≤ B`. Then `Σ usedᵢ ≤ B`.

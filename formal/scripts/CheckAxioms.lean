@@ -69,3 +69,17 @@ open PolicyAlgebra PolicyAlgebra.Delta PolicyAlgebra.Ival in
   Examples.c9_seq Examples.c9_all Examples.c9_interferes Examples.c10_seq Examples.c10_all
   Examples.c11_guarded Examples.c11_distributed Examples.l2_flagged Examples.l2_never_fails
   Examples.missing_flagged Examples.missing_fails
+  -- M4: pure policy laws
+  a1_left a1_right a2 f1 f2 filterC_ok r1 r2 g1 greedy_feasible mr1 mr2 if1 if2 if3 pr1 pr2
+  reject_succeeds guard_empty best_empty take_empty cands_rejected run_error_isEval
+  -- M4: policy-level analysis (S3, V1) and the two-environment counterexample C18
+  s3 v1_policy c18_old_safe c18_fails c18_flagged
+  -- M4: node-specific S1 (check elimination) and witness correctness V2
+  optI_eq optB_eq optQ_eq assume_le walk_le ov_admissible v2 v2B v2Q
+  -- M4: stateful policy laws (P1, P2, P3 for trees, P4–P7)
+  p1 p2_seq p2_par stepC_agree stepC_cells p3C p4_footprint p4 p5 p6 p7
+  -- M4: memory invariants
+  apply_holds delta_good step_good stepC_good reactC_good runEpochs_error runEpochs_holds
+  write_in_range rel_counterexample
+  -- M4: the random draw meets its contract
+  uniform_range seqToPar_foot walk_top assume_top

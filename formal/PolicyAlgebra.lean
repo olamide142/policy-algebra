@@ -11,6 +11,14 @@ import PolicyAlgebra.SoundnessLemmas
 import PolicyAlgebra.Soundness
 import PolicyAlgebra.Width
 import PolicyAlgebra.Examples
+import PolicyAlgebra.Policy
+import PolicyAlgebra.PolicyLaws
+import PolicyAlgebra.PolicyAnalysis
+import PolicyAlgebra.CheckElim
+import PolicyAlgebra.Witness
+import PolicyAlgebra.Stateful
+import PolicyAlgebra.Invariants
+import PolicyAlgebra.Random
 
 /-!
 # Policy Algebra: formal model
@@ -23,5 +31,10 @@ theorem ledger.
 * M1: `Memory`, `Transition`, `TransitionLaws`, `Compose`
 * M2: `Arith`, `Rational`
 * M3: `Interval`, `Expr`, `Analysis`, `SoundnessLemmas`, `Soundness`, `Width`
-* Counterexamples and boundary cases: `Examples`
+* M4: `Policy`, `PolicyLaws` (pure laws), `PolicyAnalysis` (S3, C18),
+  `CheckElim` (node-specific S1), `Witness` (V2), `Random` (the draw, bit
+  for bit), `Stateful` (P1, P2,
+  P4–P7), `Invariants` (memory invariants across epochs)
+* Counterexamples and boundary cases: `Examples` (M1–M3), and the C18 and
+  relational-invariant counterexamples in `PolicyAnalysis` and `Invariants`
 -/

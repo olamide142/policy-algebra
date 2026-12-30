@@ -683,9 +683,8 @@ theorem assumeSound : ∀ (e : BExpr) (E : AEnv) (t : Bool), WFB e → InEnv ρ 
         simp only [FactOK, FactOKB, hv] at hf
         simp only [assume, reduceCtorEq, ↓reduceIte, lookup_some]
         apply inEnv_update hE
-        · simp only [FactOK, FactOKB, hv]
-          exact mem_meet hf (mem_point _)
-        · intro _; rfl
+        simp only [FactOK, FactOKB, hv]
+        exact mem_meet hf (mem_point _)
   | .cmp op l r, E, t, hwf, hE, h => by
       obtain ⟨F, rfl⟩ := inEnv_some hE
       simp only [evalB] at h

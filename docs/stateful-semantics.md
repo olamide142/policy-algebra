@@ -4,7 +4,7 @@ This document gives the meaning of stateful policies, their memory updates and t
 
 Implementation: `lib/cell.ml` (identities, footprints), `lib/memory.ml` (schemas), `lib/transition.ml` (deltas), `lib/stateful.ml` (one policy), `lib/compose.ml` (composition). Tests: `test/stateful_laws.ml` (T1–T8, P1–P7, C9–C11, R1–R2), `test/hardening_tests.ml` (H1–H9, C15, R3–R5), plus `test/stateful_tests.ml`, `test/cache_tests.ml` and `test/random_tests.ml`. Decision records: ADR [0012](adr/0012-stateful-composition.md) (composition), [0015](adr/0015-checked-execution.md) (checked execution), [0016](adr/0016-memory-identity.md) (identity), [0017](adr/0017-dependency-classification.md) (dependencies), [0018](adr/0018-units-across-steps.md) (units), [0019](adr/0019-stochastic-semantics.md) (randomness), [0020](adr/0020-evidence-and-assumptions.md) (evidence).
 
-**Machine-checked (ADR [0024](adr/0024-formal-verification.md)).** D1–D5, L1–L2, T1–T8 and P3 are proved in Lean about a model of this section (`formal/PolicyAlgebra/Memory.lean`, `Transition.lean`, `TransitionLaws.lean`, `Compose.lean`), with A1 and A2 as hypotheses. "Proof (Lean)" below marks them. They hold for the OCaml code as far as the conformance tests show that it agrees with the model: that is tested, not proved. See [formal/ledger.md](formal/ledger.md).
+**Machine-checked (ADR [0024](adr/0024-formal-verification.md), [0025](adr/0025-policy-formalization.md)).** D1–D5, L1–L2, T1–T8 and P1–P7 are proved in Lean about a model of this section (`formal/PolicyAlgebra/Memory.lean`, `Transition.lean`, `TransitionLaws.lean`, `Compose.lean`, `Stateful.lean`), with A1 and A2 as hypotheses, and so is the preservation of memory invariants across epochs (`Invariants.lean`). "Proof (Lean)" below marks them. They hold for the OCaml code as far as the conformance tests show that it agrees with the model: that is tested, not proved. See [formal/ledger.md](formal/ledger.md).
 
 ## 0. Kinds of evidence
 
@@ -165,13 +165,13 @@ C9–C11 are also checked in Lean on a concrete two-register memory (`Examples.c
 
 | # | Law | Relation | Condition | Evidence |
 |---|---|---|---|---|
-| P1 | `par A B = swap ∘ par B A` | ≈s | none | Sketch (T4 lifted); Test P1 |
-| P2 | `seq` associative up to re-pairing; `par` likewise | ≡ (`seq`), ≈s (`par`) | none | Sketch (T2, T3 lifted); Test P2 |
-| P3 | `seq A B = par A B` | ≡ | `Compose.non_interfering A B` (`disjoint(W(A), R(B) ∪ W(B))`) | Proof (L1 on `B`'s decision and transitions, L2, D4); Proof (Lean) `p3`; Test P3 |
-| P4 | `of_pure p` has `R = W = ∅`; in `par` with `B`, its output is `⟦p⟧` and the memory is `B`'s | ≡ | none | Proof (every feature is read through `Env.lift`, classified `Domain`); Test P4, H8 |
-| P5 | if `T = when accepted T'` and the decision rejects, the step proposes `m` unchanged | ≡ | none | Proof; Test P5 |
-| P6 | `step` then `react` = `react` then `step` | ≈s | `disjoint(W(E), R(D) ∪ R(T) ∪ W(T))` and `disjoint(W(T), R(E))` | Sketch (L1, L2, D4); Test P6 |
-| P7 | `Compose.seq_to_par c ≡ c` | ≡ | none (the rewrite applies P3 only where its condition holds) | Proof (P3, and `≡` is a congruence for `seq` and `par`); Test P7, H5, H6 |
+| P1 | `par A B = swap ∘ par B A` | ≈s | none | Proof (Lean) `p1` (D3); Test P1 |
+| P2 | `seq` associative up to re-pairing; `par` likewise | ≡ (`seq`), ≈s (`par`) | none (A1 for `seq`) | Proof (Lean) `p2_seq` (D2, D5), `p2_par` (the same delta; which conflict is reported can differ); Test P2 |
+| P3 | `seq A B = par A B` | ≡ | `Compose.non_interfering A B` (`disjoint(W(A), R(B) ∪ W(B))`) | Proof (L1 on `B`'s decision and transitions, L2, D4); Proof (Lean) `p3`, and `p3C` for composition trees; Test P3 |
+| P4 | `of_pure p` has `R = W = ∅`; in `par` with `B`, its output is `⟦p⟧` and the memory is `B`'s | ≡ | none | Proof (Lean) `p4_footprint`, `p4`, for an atom whose decision ignores memory and whose transitions are `all []`. That `of_pure` builds such an atom (every feature read through `Env.lift`, classified `Domain`) is by construction in OCaml; Test P4, H8 |
+| P5 | if `T = when accepted T'` and the decision rejects, the step proposes `m` unchanged | ≡ | none | Proof (Lean) `p5` (the step succeeds with the empty delta); Test P5 |
+| P6 | `step` then `react` = `react` then `step` | ≈s | `disjoint(W(E), R(D) ∪ R(T) ∪ W(T))` and `disjoint(W(T), R(E))` | Proof (Lean) `p6` (A1, A2, EntryLoc; equal decisions, memories equal on every cell); Test P6 |
+| P7 | `Compose.seq_to_par c ≡ c` | ≡ | none (the rewrite applies P3 only where its condition holds) | Proof (Lean) `p7` (A1, A2 for every atom, EntryLoc), with `seqToPar_foot`; Test P7, H5, H6 |
 
 **P3 in detail.**
 - `B`'s decision `D_B` is evaluated at `(s, m ⊕ δ_A)` under `seq` and at `(s, m)` under `par`. These agree on `R(D_B) ⊆ R(B)`: the condition gives `R(B)` bounded and disjoint from `W(A) ⊇ dom δ_A` (L2). By L1 the decisions are equal, errors included.
@@ -183,6 +183,20 @@ C9–C11 are also checked in Lean on a concrete two-register memory (`Examples.c
 **Failure propagation.** In `par` and `seq`, an error in any component, whether in a decision, a transition or a conflict, is the step's result, and no memory is proposed. Components run in order, so the first error is the first component's.
 
 **Rejection is not failure.** A rejected decision is a successful step whose outcome has `accepted = false`. Its transition still runs, and the policy decides what a rejection means for memory: P5 gives "nothing".
+
+### Memory invariants
+
+A per-cell invariant `Inv c v` (for example, "the counter lies in its contract's range") holds of a memory when every cell satisfies it.
+
+| # | Claim | Condition | Evidence |
+|---|---|---|---|
+| M1a | Committing a delta whose writes all satisfy `Inv` preserves it | A1 | Proof (Lean) `apply_holds` |
+| M1b | A transition run on an invariant memory proposes such a delta | each write site writes a value satisfying `Inv` whenever the memory it reads satisfies it (`TrInv`); for `seq`, the second part reads the memory the first proposed, which is invariant by M1a | Proof (Lean) `delta_good` |
+| M1c | Steps, `par`/`seq` compositions and event transitions likewise | `TrInv` for every decision and event transition | Proof (Lean) `step_good`, `stepC_good`, `reactC_good` |
+| M1d | Across epochs: every memory a run commits is invariant, and a failed epoch commits nothing | the initial memory is invariant; M1c's condition | Proof (Lean) `runEpochs_holds`, `runEpochs_error` |
+| M1e | Relational invariants are not compositional: `all [x := y, y := x]` breaks `x ≤ y`, though each part keeps it | — | Counterexample (Lean) `rel_counterexample` |
+
+The range analysis supplies `TrInv` write by write ([analysis.md](analysis.md) §8, `write_in_range`).
 
 ### Rewrites and arbitrary getters
 
@@ -242,4 +256,4 @@ Where each guarantee comes from. "Types" means OCaml rejects violations at compi
 - **Delayed feedback** tied to an earlier decision, and **several event kinds**.
 - **Exact distributional reasoning:** see [randomness.md](randomness.md).
 - **Typed stateful pipelines:** being investigated in [pipelines.md](pipelines.md) (ADR 0021, experimental).
-- **Machine-checked proofs:** none. A mechanization of §1–§5 (for example in Coq or Lean) would be the natural next step before any compiler relies on these laws.
+- **Machine-checked proofs** of R1–R5, H1–H9, C12–C15 and RW1–RW2. §1–§5's transition, composition and policy laws are machine-checked about the Lean model ([formal/ledger.md](formal/ledger.md)); that the OCaml code agrees with the model is conformance-tested, not proved.

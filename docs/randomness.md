@@ -26,7 +26,7 @@ Nothing here is random. "Stream" means a name mixed into the key, nothing more.
 
 **Claim.** Evaluating a policy twice with the same snapshot (including seeds), memory and candidates gives the same draws, and therefore the same decision and proposed memory. This assumes deterministic getters (A3).
 
-**Evidence.** Proof: a draw is a function of its arguments (§1), and evaluation is deterministic given deterministic getters. Tests: R3, RNG1, ST1 (replayed simulations), EG1.
+**Evidence.** Proof: a draw is a function of its arguments (§1), and evaluation is deterministic given deterministic getters. Tests: R3, RNG1, ST1 (replayed simulations), EG1. The bit-level specification is also modelled in Lean (`formal/PolicyAlgebra/Random.lean`) and compared with `Value.uniform` bit for bit by the conformance tests (`uniform` cases, [formal/conformance.md](formal/conformance.md)). That comparison is a test of replay only. It says nothing about uniformity (§3) or independence (§4). **Proof (Lean)** `uniform_range`: the modelled draw lies in `[0, bound)` for a positive 64-bit bound, the contract the expression model assumes.
 
 Replay is the property a runtime, a log or a portable implementation can rely on. It is a property of the function, not of any distribution.
 

@@ -1,6 +1,6 @@
 # Proposal: machine-checked verification of the policy algebra
 
-Status: **accepted; M1–M3 done (2026-12-30).** The owner chose Lean 4 with Mathlib, `formal/` in this repository, a JSON library for the test harness only, and M1–M3 before the portable IR. See [ADR 0024](../adr/0024-formal-verification.md), [formal/README.md](../formal/README.md) and the [theorem ledger](../formal/ledger.md). The text below is the original proposal, kept as written.
+Status: **accepted; M1–M3 done (2026-12-30), M4 done (2026-12-31, ADR [0025](../adr/0025-policy-formalization.md)).** The owner chose Lean 4 with Mathlib, `formal/` in this repository, a JSON library for the test harness only, and M1–M3 before the portable IR. See [ADR 0024](../adr/0024-formal-verification.md), [formal/README.md](../formal/README.md) and the [theorem ledger](../formal/ledger.md). The text below is the original proposal, kept as written.
 
 ## 1. Why now
 The laws and analyses now carry hand-written proofs and proof sketches ([stateful-semantics.md](../stateful-semantics.md), [exact-arithmetic.md](../exact-arithmetic.md), [analysis.md](../analysis.md)), and were tested and mutation-tested. A portable IR, an optimizer and hardware lowering would *rely* on a few of them:

@@ -72,13 +72,15 @@ inductive QExpr
   | arith (op : RatOp) (a b : QExpr)
 end
 
-/-- The kinds of evaluation failure (`Analysis.failure`, restricted to
-expressions). -/
+/-- The kinds of evaluation failure (`Analysis.failure`). Expressions raise
+the first four; `negCost` and `negBudget` are raised by packing (M4). -/
 inductive Kind
   | overflow
   | divZero
   | missing
   | invalidBound
+  | negCost
+  | negBudget
   deriving DecidableEq, Repr
 
 /-- Evaluation errors (`Error.t`, restricted to expressions). -/

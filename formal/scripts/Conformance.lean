@@ -109,6 +109,7 @@ partial def bexpr (j : Json) : P BExpr := do
   | [t, x] =>
     match ← str t with
     | "lit" => return .lit (← x.getBool?)
+    | "feat" => return .feat (← str x)
     | "not" => return .not (← bexpr x)
     | s => throw s!"bad Boolean node {s}"
   | [t, a, b] =>
@@ -149,6 +150,8 @@ def kindJ : Kind → String
   | .divZero => "div_zero"
   | .missing => "missing"
   | .invalidBound => "invalid_bound"
+  | .negCost => "negative_cost"
+  | .negBudget => "negative_budget"
 
 def statusJ : Status → String
   | .impossible => "impossible"
@@ -219,6 +222,310 @@ def runTrans (c : Json) : P Json := do
     | .ok d => Json.mkObj [("ok", memJ (Delta.apply lens m0 d))]
     | .error (.eval e) => errJ e
     | .error (.conflict r) => Json.mkObj [("err", Json.str s!"conflict:{r}")]
+
+
+/-! ## Policies
+
+A policy tree is read against its input type and yields its output type
+(`Σ b, Pol a b`): the reader is a type checker for the JSON, so an ill-typed
+tree is unreadable rather than silently cast. `reject` gets the verdict type
+of its input, as the generator uses it. -/
+
+deriving instance DecidableEq for Ty
+
+def ids (xs : List Cand) : Json := Json.arr (xs.map fun c => Json.str c.id).toArray
+
+def strs (xs : List String) : Json := Json.arr (xs.map Json.str).toArray
+
+def rkey (j : Json) : P RKey := do
+  match ← arr j with
+  | [d, e] =>
+    let dir ← match ← str d with
+      | "asc" => pure Dir.asc
+      | "desc" => pure Dir.desc
+      | s => throw s!"bad direction {s}"
+    return ⟨dir, ← qexpr e⟩
+  | _ => throw "bad key"
+
+def agg (j : Json) : P Agg := do
+  match ← arr j with
+  | [t] => if (← str t) = "count" then pure .count else throw "bad aggregate"
+  | [t, e] => if (← str t) = "sum" then return .sum (← iexpr e) else throw "bad aggregate"
+  | [t, e, d] =>
+    match ← str t with
+    | "min_or" => return .minOr (← iexpr e) (← iexpr d)
+    | "max_or" => return .maxOr (← iexpr e) (← iexpr d)
+    | s => throw s!"bad aggregate {s}"
+  | _ => throw "bad aggregate"
+
+def members : (a : Ty) → String → P (Members a)
+  | .set, "set" => pure .ofSet
+  | .ranked, "ranked" => pure .ofRanked
+  | .sel, "sel" => pure .ofSel
+  | .alloc, "alloc" => pure .ofAlloc
+  | .packing, "packing" => pure .ofPacking
+  | _, m => throw s!"members {m} do not match the input type"
+
+def res (j : Json) : P Res := do
+  match ← arr j with
+  | [n, d, l] => return ⟨← str n, ← iexpr d, ← iexpr l⟩
+  | _ => throw "bad resource"
+
+/-- The nodes whose input type is fixed, by equations on the input type so
+that it is refined in each case. -/
+def polAt : (a : Ty) → String → List Json → P ((b : Ty) × Pol a b)
+  | .pair x _, "fst", [] => pure ⟨x, .fst⟩
+  | .pair _ y, "snd", [] => pure ⟨y, .snd⟩
+  | .set, "filter", [e] => do return ⟨.set, .filter (← bexpr e)⟩
+  | .set, "rank", [ks] => do return ⟨.ranked, .rank (← (← arr ks).mapM rkey)⟩
+  | .set, "best", [ks] => do return ⟨.sel, .best (← (← arr ks).mapM rkey)⟩
+  | .ranked, "take", [k] => do return ⟨.sel, .take (← k.getInt?)⟩
+  | .ranked, "greedy", [c, b] => do return ⟨.alloc, .greedy (← iexpr c) (← iexpr b)⟩
+  | .ranked, "pack", [rs] => do return ⟨.packing, .pack (← (← arr rs).mapM res)⟩
+  | .sel, "guard", [e] => do return ⟨.verdict .sel, .guard (← bexpr e)⟩
+  | _, s, _ => throw s!"bad policy node {s}, or it does not apply to its input type"
+
+partial def pol (a : Ty) (j : Json) : P ((b : Ty) × Pol a b) := do
+  match ← arr j with
+  | [] => throw "empty policy"
+  | t :: rest =>
+    match ← str t, rest with
+    | "id", [] => return ⟨a, .id⟩
+    | "seq", [p, q] =>
+      let ⟨b, p⟩ ← pol a p
+      let ⟨c, q⟩ ← pol b q
+      return ⟨c, .seq p q⟩
+    | "if", [c, p, q] =>
+      let c ← bexpr c
+      let ⟨b, p⟩ ← pol a p
+      let ⟨b', q⟩ ← pol a q
+      if h : b' = b then return ⟨b, .ite c p (h ▸ q)⟩ else throw "if: branch types differ"
+    | "both", [p, q] =>
+      let ⟨b, p⟩ ← pol a p
+      let ⟨c, q⟩ ← pol a q
+      return ⟨.pair b c, .both p q⟩
+    | "accept", [] => return ⟨.verdict a, .accept⟩
+    | "reject", [r] => return ⟨.verdict a, .reject (← str r)⟩
+    | "compute", [e] => return ⟨.int, .compute (← iexpr e)⟩
+    | "aggregate", [m, g] => return ⟨.int, .aggregate (← members a (← str m)) (← agg g)⟩
+    | "require", [m, g, op, k] =>
+      return ⟨.verdict a, .require (← members a (← str m)) (← agg g) (← cmp (← str op)) (← iexpr k)⟩
+    | s, args => polAt a s args
+
+def adecJ : String × ADec → Json
+  | (id, .selected c) => Json.arr #[Json.str id, "selected", intJ c]
+  | (id, .skipped c r) => Json.arr #[Json.str id, "skipped", intJ c, intJ r]
+
+def pdecJ : String × PDec → Json
+  | (id, .selected cs) => Json.arr #[Json.str id, "selected", Json.arr (cs.map intJ).toArray]
+  | (id, .skipped cs bl) =>
+    Json.arr #[Json.str id, "skipped", Json.arr (cs.map intJ).toArray, strs bl]
+
+def reasonJ : Reason → String
+  | .guard => "guard"
+  | .require => "require"
+  | .reject r => s!"reject:{r}"
+
+/-- A policy's output, as the generator encodes it. -/
+def outJ : (t : Ty) → t.denote → Json
+  | .set, x => ids x
+  | .ranked, x => ids x
+  | .sel, x => ids x
+  | .alloc, a => Json.mkObj [("budget", intJ a.budget), ("remaining", intJ a.remaining),
+      ("selected", ids a.selected), ("decisions", Json.arr (a.decisions.map adecJ).toArray)]
+  | .packing, p => Json.mkObj [("names", strs p.names),
+      ("budgets", Json.arr (p.budgets.map intJ).toArray),
+      ("remaining", Json.arr (p.remaining.map intJ).toArray), ("selected", ids p.selected),
+      ("decisions", Json.arr (p.decisions.map pdecJ).toArray)]
+  | .int, n => intJ n
+  | .verdict t, .accepted y => Json.mkObj [("accepted", outJ t y)]
+  | .verdict _, .rejected r vs => Json.mkObj [("rejected", Json.str (reasonJ r)), ("violations", strs vs)]
+  | .pair a b, (y, z) => Json.arr #[outJ a y, outJ b z]
+
+def perrJ : PErr → Json
+  | .expr e => errJ e
+  | .negBudget b => Json.mkObj [("err", Json.str s!"negative_budget:{b}")]
+  | .negCost id c => Json.mkObj [("err", Json.str s!"negative_cost:{id}:{c}")]
+  | .invalid n => Json.mkObj [("err", Json.str s!"invalid:{n}")]
+
+def optInt (j : Json) : P (Option ℤ) := if j.isNull then pure none else some <$> int j
+
+def optBool (j : Json) : P (Option Bool) := if j.isNull then pure none else some <$> j.getBool?
+
+def runPolicy (c : Json) : P Json := do
+  let ⟨b, p⟩ ← pol .set (← field c "policy")
+  let sj ← field c "snapshot"
+  let s ← optInt (← field sj "s")
+  let g ← optBool (← field sj "g")
+  let σ : Valuation := ⟨fun f => if f = "s" then s else none, fun f => if f = "g" then g else none,
+    fun _ _ _ => 0⟩
+  let xs ← (← arr (← field c "candidates")).mapM fun cj => do
+    let id ← str (← field cj "id")
+    let a ← optInt (← field cj "a")
+    let bb ← optInt (← field cj "b")
+    let f ← optBool (← field cj "f")
+    let ρ : Valuation := ⟨fun n => if n = "a" then a else if n = "b" then bb else if n = "s" then s else none,
+      fun n => if n = "f" then f else if n = "g" then g else none, fun _ _ _ => 0⟩
+    return (⟨id, ρ⟩ : Cand)
+  return match run σ p xs with
+    | .ok v => Json.mkObj [("ok", outJ b v)]
+    | .error e => perrJ e
+
+/-! ## Stateful compositions, tables and events
+
+Cells are register names and `t/<id>` for table entries, in a memory of
+optional integers (a table entry may be absent). Each atom decides with a
+filter whose candidates see their own feature `a` and the registers
+(`reg:a`, …); it observes the retained identities, which are the keys
+`set_each` writes. The snapshot `S` is every candidate's values, so an
+event's candidates are looked up the same way. -/
+
+abbrev SMem := String → Option ℤ
+
+def slens : Lens SMem String (Option ℤ) :=
+  ⟨fun m c => m c, fun m c v => fun c' => if c' = c then v else m c'⟩
+
+def ssys : Sys SMem String String (Option ℤ) String (List String) :=
+  ⟨slens, fun c => if c.startsWith "t/" then "t" else c, fun T k => T ++ "/" ++ k, id⟩
+
+abbrev SS := List (String × Option ℤ)
+
+/-- What an expression of a candidate (or of the context, `cand = none`)
+sees. -/
+def sval (m : SMem) (cand : Option (Option ℤ)) : Valuation where
+  int f :=
+    if f = "a" then cand.getD none
+    else if f = "reg:a" then m "a" else if f = "reg:b" then m "b"
+    else if f = "reg:c" then m "c" else none
+  bool _ := none
+  draw _ _ _ := 0
+
+abbrev STr := Tr SS SMem (List String) Err String String (Option ℤ) String
+
+partial def strans (j : Json) : P STr := do
+  match ← arr j with
+  | t :: rest =>
+    match ← str t, rest with
+    | "set", [r, e] =>
+      let e ← iexpr e
+      return .set (← str r) ⟨fun env => (evalI (sval env.m none) e).map some, .unbounded⟩
+    | "set_each", [tb, e] =>
+      let e ← iexpr e
+      let f : String → Env SS SMem (List String) → Except Err (Option ℤ) := fun k env =>
+        (evalI (sval env.m (some ((env.s.lookup k).getD none))) e).map some
+      return .setEach (← str tb) .unbounded f
+    | "when", [c, x] =>
+      let c ← bexpr c
+      return .when ⟨fun env => evalB (sval env.m none) c, .unbounded⟩ (← strans x)
+    | "all", ts => return .all (← ts.mapM strans)
+    | "seq", [x, y] => return .seq (← strans x) (← strans y)
+    | s, _ => throw s!"bad transition node {s}"
+  | [] => throw "empty transition"
+
+/-- Decision types of a composition: a leaf decision is the retained ids. -/
+inductive DT
+  | leaf
+  | pair (a b : DT)
+
+@[reducible] def DT.denote : DT → Type
+  | .leaf => List String
+  | .pair a b => a.denote × b.denote
+
+def DT.json : (d : DT) → d.denote → Json
+  | .leaf, x => strs x
+  | .pair a b, (x, y) => Json.arr #[a.json x, b.json y]
+
+abbrev SC := Comp SS (List String) SMem String String (Option ℤ) String Err
+
+/-- A composition as read, before it is built (the built one lives in
+`Type 1`). -/
+inductive CTree
+  | atom (p : BExpr) (tr ev : STr)
+  | par (x y : CTree)
+  | seq (x y : CTree)
+
+partial def ctree (j : Json) : P CTree := do
+  match ← arr j with
+  | [t, p, tr, ev] =>
+    if (← str t) ≠ "atom" then throw "bad atom"
+    return .atom (← bexpr p) (← strans tr) (← strans ev)
+  | [t, x, y] =>
+    match ← str t with
+    | "par" => return .par (← ctree x) (← ctree y)
+    | "seq" => return .seq (← ctree x) (← ctree y)
+    | s => throw s!"bad composition node {s}"
+  | _ => throw "bad composition"
+
+def CTree.build : CTree → (d : DT) × SC d.denote
+  | .atom p tr ev =>
+    let decide : SS → SMem → Except Err (List String) := fun s m =>
+      (filterC p (s.map fun (id, a) => (⟨id, sval m (some a)⟩ : Cand))).map (·.map Cand.id)
+    ⟨.leaf, .atom ⟨⟨decide, .unbounded, id, tr⟩, ev⟩⟩
+  | .par x y =>
+    let ⟨a, x⟩ := x.build
+    let ⟨b, y⟩ := y.build
+    ⟨.pair a b, .par x y⟩
+  | .seq x y =>
+    let ⟨a, x⟩ := x.build
+    let ⟨b, y⟩ := y.build
+    ⟨.pair a b, .seq x y⟩
+
+def smemJ (pool : List String) (m : SMem) : Json :=
+  let o : Option ℤ → Json := fun v => match v with | none => Json.null | some n => intJ n
+  Json.mkObj [("a", o (m "a")), ("b", o (m "b")), ("c", o (m "c")),
+    ("t", Json.mkObj (pool.map fun id => (id, o (m ("t/" ++ id)))))]
+
+def sterrJ : TErr Err String → Json
+  | .eval e => errJ e
+  | .conflict c => Json.mkObj [("err", Json.str s!"conflict:{c}")]
+
+def runStateful (c : Json) : P (List (String × Json × Json)) := do
+  let tj ← field c "tree"
+  if tj.isNull then return []
+  let built := (← ctree tj).build
+  let d := built.1
+  let A := built.2
+  let cs ← (← arr (← field c "candidates")).mapM fun cj => do
+    return (← str (← field cj "id"), ← optInt (← field cj "a"))
+  let pool := cs.map Prod.fst
+  let pick (k : String) : P SS := do
+    let names ← (← arr (← field c k)).mapM str
+    return cs.filter fun (id, _) => id ∈ names
+  let dec ← pick "decide"
+  let evs ← pick "events"
+  let mj ← field c "memory"
+  let tj ← field mj "t"
+  let ra ← int (← field mj "a")
+  let rb ← int (← field mj "b")
+  let rc ← int (← field mj "c")
+  let entries ← pool.mapM fun id => do return (id, ← optInt (← field tj id))
+  let m0 : SMem := fun k =>
+    if k = "a" then some ra else if k = "b" then some rb else if k = "c" then some rc
+    else (entries.find? fun (id, _) => k = "t/" ++ id).bind Prod.snd
+  let step := match stepC ssys A dec m0 with
+    | .ok (y, δ) => Json.mkObj [("ok", Json.mkObj [("decision", d.json y),
+        ("memory", smemJ pool (Delta.apply slens m0 δ))])]
+    | .error e => sterrJ e
+  let react := match reactC ssys A cs (evs.map Prod.fst) m0 with
+    | .ok δ => Json.mkObj [("ok", smemJ pool (Delta.apply slens m0 δ))]
+    | .error e => sterrJ e
+  return [("step", ← field c "step", step), ("react", ← field c "react", react)]
+
+/-! ## Random draws -/
+
+def u64J (x : UInt64) : Json := intJ (if x.toNat < 2 ^ 63 then (x.toNat : ℤ) else x.toNat - 2 ^ 64)
+
+def runUniform (c : Json) : P (List (String × Json × Json)) := do
+  let seed ← int (← field c "seed")
+  let stream ← str (← field c "stream")
+  let cj ← field c "candidate"
+  let cand ← if cj.isNull then pure none else some <$> str cj
+  let bound ← int (← field c "bound")
+  let got := match uniform seed stream cand bound with
+    | none => Json.null
+    | some v => intJ v
+  return [("result", ← field c "result", got),
+    ("hashes", ← field c "hashes", Json.arr #[u64J (fnv1a stream), u64J (splitmix64 (UInt64.ofInt seed))])]
 
 /-! ## Recomputing each case -/
 
@@ -299,6 +606,9 @@ def recompute (c : Json) : P (List (String × Json × Json)) := do
         ("analysis", ← field c "analysis", analysisJ o.checks (some o.v.value) o.width)]
     | s => throw s!"unknown expression type {s}"
   | "trans" => return [("result", ← field c "result", ← runTrans c)]
+  | "policy" => return [("result", ← field c "result", ← runPolicy c)]
+  | "stateful" => runStateful c
+  | "uniform" => runUniform c
   | s => throw s!"unknown case kind {s}"
 
 end Conformance

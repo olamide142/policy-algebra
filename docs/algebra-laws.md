@@ -2,7 +2,7 @@
 
 Laws of the algebra implemented in `lib/`: `Id`, `Then` (`>>>`), `Filter`, `Rank`, `Take`, `Best`, `Greedy_pack`, `If`, `Both`/`Fst`/`Snd`, `Guard`/`Accept`/`Reject`, `Compute`, `Aggregate`/`Require`, over the expression language of `lib/expr.mli`. Semantics are in [semantics.md](semantics.md).
 
-Property tests are **evidence, not proof**. Each law below has a proof sketch (hand-written, not machine-checked; evidence levels as in [ADR 0020](adr/0020-evidence-and-assumptions.md)) against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
+Property tests are **evidence, not proof**. Each law below has a proof sketch (hand-written; evidence levels as in [ADR 0020](adr/0020-evidence-and-assumptions.md)) against the reference semantics and, where it matters, a test name in `test/law_properties.ml` and `test/operator_laws.ml` (laws), `test/properties.ml` (primitive properties) or `test/counterexamples.ml` (non-laws).
 
 ## Equivalence
 
@@ -26,6 +26,8 @@ Consequently, every rewrite in `lib/rewrite.ml` preserves at least `≈s`, and `
 **Standing assumption (purity).** Feature getters are deterministic functions of `(s, candidate)` or `s`. All laws that re-evaluate or skip an expression depend on it. It is a contract on adapters, not something the library can check.
 
 A predicate is **total** on `(s, X)` if it evaluates without error for every candidate of `X`.
+
+**Machine-checked (ADR [0025](adr/0025-policy-formalization.md)).** A1, A2, F1, F2, R1, R2, IF1–IF3, PR1, PR2 and G1 are proved in Lean about a model of the semantics (`formal/PolicyAlgebra/Policy.lean`, `PolicyLaws.lean`): Proof (Lean) `a1_left`, `a1_right`, `a2`, `f1`, `f2`, `r1`, `r2`, `if1`, `if2`, `if3`, `pr1`, `pr2`, `g1`. R1 and R2 are proved for candidate sets with distinct identities (which `Candidate_set` guarantees); R2 is stated on successes. IF3, PR1 and PR2 are proved under the weaker hypothesis that the condition evaluates, or the other branch succeeds, on the input at hand. They hold for the OCaml code as far as the conformance tests show that it agrees with the model ([formal/ledger.md](formal/ledger.md)). The other laws below keep their hand-written evidence.
 
 ## Laws
 

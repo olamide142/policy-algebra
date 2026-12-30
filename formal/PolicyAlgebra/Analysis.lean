@@ -47,9 +47,13 @@ def lookup : AEnv → Key → Fact
   | none, _ => ⟨bot, false⟩
   | some F, k => F k
 
+/-- `update`: an empty range makes the point unreachable only when the
+feature cannot be missing either, so `update` is sound for every fact
+(`inEnv_update` has no side condition). -/
 def update : AEnv → Key → Fact → AEnv
   | none, _, _ => none
-  | some F, k, x => if x.range = bot then none else some (Function.update F k x)
+  | some F, k, x =>
+    if x.range = bot ∧ x.missing = false then none else some (Function.update F k x)
 
 def joinFact (x y : Fact) : Fact := ⟨join x.range y.range, x.missing || y.missing⟩
 

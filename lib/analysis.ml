@@ -99,11 +99,17 @@ let lookup a env id =
       | Some (_, f) -> f
       | None -> base_fact a id)
 
+(* An empty range rules out every present value. The point is unreachable
+   only if the feature cannot be missing either: a fact with an empty range
+   that may be missing still admits the valuation where the feature is
+   missing. Deciding on both fields makes [update] sound for every fact, not
+   only for the facts today's callers build (Lean: [inEnv_update], no side
+   condition). *)
 let update env id f =
   match env with
   | Unreachable -> Unreachable
   | Env m ->
-      if Interval.is_bot f.range then Unreachable
+      if Interval.is_bot f.range && not f.missing then Unreachable
       else Env (SM.add (key id) (id, f) m)
 
 let join_fact x y =
@@ -761,14 +767,17 @@ let members_path : type a c s.
   | Policy.Of_set | Of_ranked | Of_selection -> path
   | Of_allocation | Of_packing -> None
 
+(* [env] holds of the members; [cenv] of the snapshot, for the default of
+   [min_of] / [max_of], which is a context expression. *)
 let aggregate : type s c.
     s state ->
+    env ->
     env ->
     s cond list option ->
     string ->
     (s, c) Policy.aggregate ->
     unit =
- fun st env path location agg ->
+ fun st env cenv path location agg ->
   match agg with
   | Policy.Count -> ()
   | Sum e ->
@@ -794,7 +803,7 @@ let aggregate : type s c.
         { failure = Overflow; status }
   | Min_or (e, d) | Max_or (e, d) ->
       ignore (site st env path location e);
-      ignore (site st env path (location ^ " default") d)
+      ignore (site st cenv path (location ^ " default") d)
 
 let keys_sites : type s c.
     s state ->
@@ -813,79 +822,96 @@ let keys_sites : type s c.
       widen st env (Interval.signed_width (Interval.mul q.num q.den)))
     keys
 
+(* Two environments (ADR 0025):
+   - [env] holds of every candidate that reaches this stage. A filter refines
+     it, since a candidate past [filter p] satisfied [p].
+   - [cenv] holds of the snapshot. Context expressions (budgets, pack limits,
+     [compute], [if_] conditions, [min_of]/[max_of] defaults, [require]
+     thresholds) are analysed under it. A filter does not refine it: a context
+     expression is evaluated whether or not any candidate passed the filter.
+   One environment for both was unsound (counterexample C18, test AN20):
+   [filter (cap <= 10) >>> compute (cap + (max_int - 10))] was proven safe and
+   overflows when no candidate is left. An [if_] condition is a context
+   expression; it refines both environments, since a candidate's snapshot
+   features are the snapshot's. *)
 let rec walk : type s a b.
     s state ->
+    env ->
     env ->
     s cond list option ->
     string ->
     (s, a, b) Policy.t ->
-    env * s cond list option =
- fun st env path loc p ->
+    env * env * s cond list option =
+ fun st env cenv path loc p ->
   let at name = if loc = "" then name else loc ^ " / " ^ name in
   let add c = Option.map (fun ps -> ps @ [ c ]) path in
   match p with
-  | Policy.Id | Fst | Snd | Accept | Reject _ -> (env, path)
-  | Take k -> (env, if k >= 1 then path else None)
+  | Policy.Id | Fst | Snd | Accept | Reject _ -> (env, cenv, path)
+  | Take k -> (env, cenv, if k >= 1 then path else None)
   | Then (p, q) ->
-      let env, path = walk st env path loc p in
-      walk st env path loc q
+      let env, cenv, path = walk st env cenv path loc p in
+      walk st env cenv path loc q
   | Filter e ->
       ignore (site st env path (at "filter") e);
-      (assume st.st_a env e true, add (Cond (e, true)))
+      (assume st.st_a env e true, cenv, add (Cond (e, true)))
   | Rank keys ->
       keys_sites st env path (at "rank key") keys;
-      (env, path)
+      (env, cenv, path)
   | Best keys ->
       keys_sites st env path (at "best key") keys;
-      (env, path)
+      (env, cenv, path)
   | Greedy_pack { cost; budget } ->
-      nonneg_site st env path (at "greedy_pack budget") Negative_budget "budget"
-        budget;
+      nonneg_site st cenv path (at "greedy_pack budget") Negative_budget
+        "budget" budget;
       nonneg_site st env path (at "greedy_pack cost") Negative_cost "cost" cost;
-      (env, None)
+      (env, cenv, None)
   | Pack resources ->
       List.iter
         (fun (r : _ Policy.resource) ->
-          nonneg_site st env path
+          nonneg_site st cenv path
             (at ("pack limit " ^ r.resource))
             Negative_budget "limit" r.limit;
           nonneg_site st env path
             (at ("pack demand " ^ r.resource))
             Negative_cost "demand" r.demand)
         resources;
-      (env, None)
+      (env, cenv, None)
   | If (c, then_, else_) -> (
-      ignore (site st env path (at "if condition") c);
-      let e1, p1 =
+      ignore (site st cenv path (at "if condition") c);
+      let e1, c1, p1 =
         walk st
           (assume st.st_a env c true)
+          (assume st.st_a cenv c true)
           (add (Cond (c, true)))
           (at "then") then_
       in
-      let e2, p2 =
+      let e2, c2, p2 =
         walk st
           (assume st.st_a env c false)
+          (assume st.st_a cenv c false)
           (add (Cond (c, false)))
           (at "else") else_
       in
-      (join_env st.st_a e1 e2, match p1 with Some _ -> p1 | None -> p2))
+      ( join_env st.st_a e1 e2,
+        join_env st.st_a c1 c2,
+        match p1 with Some _ -> p1 | None -> p2 ))
   | Both (x, y) ->
-      let e1, _ = walk st env path (at "both 1") x in
-      let e2, _ = walk st env path (at "both 2") y in
-      (join_env st.st_a e1 e2, None)
+      let e1, c1, _ = walk st env cenv path (at "both 1") x in
+      let e2, c2, _ = walk st env cenv path (at "both 2") y in
+      (join_env st.st_a e1 e2, join_env st.st_a c1 c2, None)
   | Guard e ->
       ignore (site st env path (at "guard") e);
-      (env, path)
+      (env, cenv, path)
   | Compute e ->
-      ignore (site st env path (at "compute") e);
-      (env, path)
+      ignore (site st cenv path (at "compute") e);
+      (env, cenv, path)
   | Aggregate (m, agg) ->
-      aggregate st env (members_path m path) (at "aggregate") agg;
-      (env, path)
+      aggregate st env cenv (members_path m path) (at "aggregate") agg;
+      (env, cenv, path)
   | Require (m, agg, _, threshold) ->
-      aggregate st env (members_path m path) (at "require") agg;
-      ignore (site st env path (at "require threshold") threshold);
-      (env, path)
+      aggregate st env cenv (members_path m path) (at "require") agg;
+      ignore (site st cenv path (at "require threshold") threshold);
+      (env, cenv, path)
 
 (* ---- Witnesses ---- *)
 
@@ -1111,7 +1137,7 @@ let expr a e =
 
 let policy a p =
   let st = { st_a = a; nodes = []; sites = []; extra_width = None } in
-  ignore (walk st top_env (Some []) "" p);
+  ignore (walk st top_env top_env (Some []) "" p);
   finish st
 
 let required_checks (r : report) =

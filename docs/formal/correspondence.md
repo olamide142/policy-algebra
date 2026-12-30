@@ -18,9 +18,16 @@ How each concept in the specifications maps to the OCaml implementation and to t
 | right-hand side or condition | `Expr.ctx` over `Env.t` | `Reader` (a function of `Env` plus its footprint) | Expressions are abstracted; A2 is `Reader.Sound` |
 | `set`, `set_each`, `when_`, `all`, `seq` | `Transition.t` | `Tr` (`set`, `setEach`, `when`, `all`, `seq`) | — |
 | `⟦t⟧(e)` | `Transition.delta` | `delta` | Errors: OCaml `Error.t`; Lean `TErr` (`eval`, `conflict`). In `all`, evaluation errors come before conflicts in both |
-| component `(D, obs, T)` | `Stateful.t` (`decide`, `observe`, `transition`) | `Component` (`decide`, `decideReads`, `obs`, `tr`) | The event transition (`react`) is not modelled separately |
-| `par`, `seq` of components | `Compose.par`, `Compose.seq` | `stepPar`, `stepSeq` | Lean returns the pair of decisions and the delta |
-| `non_interfering` | `Compose.non_interfering` | `NonInterferingC` | — |
+| component `(D, obs, T)` | `Stateful.t` (`decide`, `observe`, `transition`) | `Component` (`decide`, `decideReads`, `obs`, `tr`) | The decision is an abstract reader of snapshot and memory; `Policy.lean` gives the pure policies OCaml uses for it |
+| stateful policy with event transition | `Stateful.t` with `on_event` | `Atom` (a `Component` plus `ev`) — `Stateful` | — |
+| composition | `Compose.t` (`Atom`, `Par`, `Seq`) | `Comp` (`atom`, `par`, `seq`) | — |
+| `par`, `seq` of components | `Compose.par`, `Compose.seq`, `step_delta` | `stepPar`, `stepSeq` (two components); `stepC` (trees) | Lean returns the pair of decisions and the delta |
+| `react` | `Compose.react`, `Stateful.react_delta` | `reactC` | — |
+| `non_interfering` | `Compose.non_interfering` | `NonInterferingC` (two components); `NI` (trees) | — |
+| `seq_to_par` | `Compose.seq_to_par` | `seqToPar` | — |
+| `of_pure` | `Stateful.of_pure` | `ofPure` | — |
+| `simulate`, an epoch | `Stateful.simulate`, `step`, `react` | `runEpochs`, `Epoch` (`decide`, `event`) — `Invariants` | Lean also interleaves events; a failed epoch ends the run in both |
+| memory invariant | `assume_name "memory.<schema>.<cell>"`, `Analysis.transition` | `Holds`, `Good`, `TrInv` — `Invariants` | Lean states preservation for any per-cell predicate; the OCaml walk is not modelled |
 
 ## 2. Arithmetic (M2)
 
@@ -42,7 +49,7 @@ How each concept in the specifications maps to the OCaml implementation and to t
 |---|---|---|---|
 | expression syntax | GADT `('s, 'c, 'a) Expr.t` | mutual `IExpr`, `BExpr`, `QExpr` — `Expr` | Split by result type. `Field`, `Snapshot` and `Ctx` all become `feat` by feature name; scope does not change values |
 | `ratio a b` | `Rat_arith (Rdiv, Of_int a, Of_int b)` | `.arith .div (.ofInt a) (.ofInt b)` | — |
-| `uniform` | `Value.uniform` (`splitmix64`, `fnv1a`) | `uniform` with an abstract `Valuation.draw`; `DrawOK` assumed | The hash is not modelled. CT excludes `uniform` |
+| `uniform` | `Value.uniform` (`splitmix64`, `fnv1a`) | in expressions, `uniform` with an abstract `Valuation.draw` and `DrawOK` assumed; the draw itself, `Random.uniform` on `UInt64` | `Random.uniform` stops after 128 rejected tries (OCaml has no bound). CT `uniform` cases compare draws bit for bit; CT `expr` cases exclude `uniform` |
 | valuation | feature getters, or a `lookup` (`Expr.eval_with`) | `Valuation` (`int`, `bool`, `draw`) | Feature identity is name plus type (`Key`) |
 | `⟦e⟧ρ` | `Expr.eval_in` / `eval_with` | `evalI`, `evalB`, `evalQ` | Left before right, short-circuit `and`/`or`, first error wins: encoded in the definitions, checked by CT |
 | error | `Error.t` | `Err` (`missing f`, `overflow`, `divZero`, `invalidBound`) | Lean drops the message text and the expression |
@@ -55,5 +62,28 @@ How each concept in the specifications maps to the OCaml implementation and to t
 | check, status | `Analysis.check`, `status` | `Check`, `Status` | Lean drops the reason strings |
 | `assume` | `Analysis.assume` | `assume`, `refineLeaf`, `present` | — |
 | node width, report width | `node.width`, `intermediate_width`, `report.width` | `Out.width` (the maximum over the subtree) | — |
-| verdict | `Analysis.verdict` | V1 is stated on the checks directly | The witness search (V2) is not modelled |
-| policy walk | `Analysis.policy` | — | M4 |
+| verdict | `Analysis.verdict` | V1 is stated on the checks directly | — |
+| witness | `Analysis.witness`, `search`, `witness_lookup` | `Wit`, `ov` (a witness completed by an admissible valuation), `WitIn` — `Witness` | The search heuristic is not modelled. In OCaml unmentioned features read as missing; in Lean they come from the completing valuation (they are not read) |
+| refinement order | — | `FactLe`, `EnvLe` | — |
+| check elimination | `required_checks` | `elim`, `optI/B/Q` — `CheckElim` | OCaml always checks; Lean models the evaluator a backend could use |
+
+## 4. Policies (M4)
+
+| Document ([semantics.md](../semantics.md), [algebra-laws.md](../algebra-laws.md)) | OCaml | Lean | Difference |
+|---|---|---|---|
+| policy `('s, 'a, 'b) Policy.t` | GADT indexed by OCaml types | `Pol : Ty → Ty → Type` over the universe `Ty` (`set`, `ranked`, `sel`, `alloc`, `packing`, `int`, `verdict t`, `pair a b`) — `Policy` | Sets, rankings and selections are lists of candidates in Lean, distinguished by the index |
+| candidate | `'c Candidate_set.entry` (`id`, `value`) with feature getters | `Cand` (`id`, `ρ : Valuation`) | A candidate valuation includes the snapshot's features |
+| snapshot, context expression | `'s`, `Expr.ctx` | the valuation `σ`; context expressions are `IExpr`/`BExpr` evaluated under `σ` | That context and candidate see the same snapshot values is A7 |
+| `⟦P⟧(s, x)` | `Eval.run` (`go`) | `run σ` | Error messages and the trace are not modelled |
+| `filter` | `Candidate_set.filter` | `filterC` | — |
+| `rank`, `best`, keys | `Ranked.rank` (`stable_sort`), `Selection.best`, `Eval.eval_keys` | `rankC` (`mergeSort` on `Lex (List ℚ × String)`), `bestC`, `evalKeys` | `Desc` negates the key in Lean and swaps the comparison in OCaml (the same order on ℚ). With distinct ids the order is total, so the sort algorithm does not matter (`r2`) |
+| `take` | `Selection.take` | `takeC` | A negative count is `invalid` in Lean at run time; OCaml rejects it in `Check.policy` |
+| `greedy_pack` | `Allocation.greedy_pack` | `greedyC`, `greedyScan` | — |
+| `pack` | `Packing.pack`, `Eval` (budgets first) | `packC`, `packScan`, `blockingOf` | — |
+| `if_`, `both`, `fst_`, `snd_` | `Eval.go` | `run` | — |
+| `guard`, `accept`, `reject`, verdict | `Verdict.t` (`Accepted`, `Rejected {reason; violations}`) | `Verdict` (`accepted`, `rejected reason violations`), `Reason` (`guard`, `reject r`, `require`) | OCaml keeps a printed reason; Lean keeps which construct rejected |
+| aggregates | `Eval.aggregate` (`Count`, `Sum`, `Min_or`, `Max_or`) | `aggC`, `sumC` (checked partial sums), `extremeC` | — |
+| `require` | `Eval.go` | `run` | — |
+| errors | `Error.t` | `PErr` (`expr`, `negBudget`, `negCost`, `invalid`) | — |
+| validation | `Check.policy` | `Pol.WF` (the parts the theorems need) | Other checks (units, conflicts) are not modelled |
+| policy walk | `Analysis.walk` (`env`, `cenv`, `path`) | `walk` (`env`, `cenv`, `checks`) — `PolicyAnalysis` | Lean returns a flat list of checks, not nodes, and no paths; paths matter only to the witness search |
