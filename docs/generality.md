@@ -19,7 +19,7 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | LRU | E (stateful) | decide `rank [asc last_access] >>> take 1`; on access event `last_access := now` (`examples/cache.ml`, law CA1) |
 | LFU | E (stateful) | decide `rank [asc count; asc last_access] >>> take 1`, reset the evicted entry's count; on access event `count := count + 1; last_access := now` (law CA2) |
 | Best fit | E | `filter (capacity >= demand) >>> rank [asc (capacity - demand)] >>> take 1` (`Named.best_fit`) |
-| Fair share | N | max-min or weighted fairness (e.g. DRF): progressive filling across users, accumulated per-user state, exact ratio comparison. The multi-resource feasibility step is expressible (`pack`, ADR 0014); the fairness is not. |
+| Fair share | E (stateful) | Dominant resource fairness by progressive filling: `filter fits >>> rank [asc_rat (max (cpu_used / cpu_cap) (mem_used / mem_cap))] >>> first`, with exact rational shares (ADR 0022) and per-user usage tables updated by the transition (`examples/drf.ml`, laws DRF1, DRF2). Weighted max-min fairness is the same pattern with weights dividing the shares. |
 | Rate limiting | E (stateful) | GCRA: `if_ (tat <= now + τ) (... >>> accept) (reject "rate limited")`; transition `when accepted: tat := max(tat, now) + T` (`examples/rate_limiter.ml`, laws ST4, ST5). Also as a token bucket with unit-checked refill `(now − last) × rate`, in tick × token/tick (`examples/token_bucket.ml`, laws TB1, TB2). |
 | Load balancing | E | `rank [asc load] >>> take 1` |
 | Consistent hashing (rendezvous) | E | `rank [desc hash] >>> take 1`, with `hash(key, node)` an adapter-declared deterministic feature |
@@ -62,20 +62,20 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 
 | | E | D | N | Total |
 |---|---:|---:|---:|---:|
-| Resource management | 9 | 1 | 2 | 12 |
+| Resource management | 10 | 1 | 1 | 12 |
 | Networking and reliability | 2 | 3 | 3 | 8 |
 | Authorization | 0 | 1 | 1 | 2 |
 | Learning and control | 3 | 0 | 4 | 7 |
-| **All** | **14** | **5** | **10** | **29** |
+| **All** | **15** | **5** | **9** | **29** |
 
-19 of 29 benchmark policies have an expressible decision step, using 18 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
+20 of 29 benchmark policies have an expressible decision step, using 18 policy constructors, one expression language and four transition constructors. Constructors added for specific benchmark families: `If` (admission gates), `Compute` (numeric decisions such as PID) and `Require` (quorum). Best fit needed only checked subtraction. The state layer added no policy constructors: stateful decisions are ordinary policies over an environment that includes memory.
 
 **What is missing, by how many benchmark policies need it** (a policy can need several):
 
 | Missing capability | Policies |
 |---|---:|
 | Estimation or learning beyond sample means | 3 (congestion control, reinforcement learning, Bayesian) |
-| Iterative or multi-bin allocation (fair share, placement); vector feasibility itself is now expressible (ADR 0014) | 3 |
+| Multi-bin allocation (placement: an assignment output, not a selection); vector feasibility (ADR 0014) and fair share (ADR 0022) are now expressible | 2 |
 | Optimization (constrained, sequential or under uncertainty) | 2 (model predictive control, robust control) |
 | Four-valued decisions and combining operators | 2 |
 | History windows (aggregates over past steps) | 1 (autoscaling stabilization) |
@@ -83,3 +83,5 @@ Vocabulary as of this file: `filter`, `rank` (lexicographic, with ID tie-break),
 | Partial orders (non-transitive preference) | 1 |
 
 **After Phase 5g.** Event-driven transitions closed LRU and LFU, numeric decisions closed PID, aggregate guards closed quorum selection, and explicit randomness closed epsilon-greedy and the bandit. No single gap dominates any more. The largest are estimation (4) and randomness (3), and both need design decisions: what a seeded random source means for determinism and replay (README R5), and how statistical state is represented. No small, well-scoped extension remains: every remaining gap needs a design decision. The remaining gaps are estimation beyond sample means, multi-resource allocation, optimization, four-valued authorization and graph traversal. The counts are rough: the benchmark rows are coarse, and "D" understates how much of a real system lives outside the decision step.
+
+**After Phase 7a.** Exact rationals and `mul_div` (ADR 0022) closed fair share. Dominant resource fairness is a stateful policy ranking users by exact dominant share. Rounded shares were not enough: they tie users whose shares differ (C17). The remaining gaps all need design decisions, as before: estimation, optimization, four-valued authorization, placement as assignment, and graph traversal.

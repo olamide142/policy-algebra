@@ -20,6 +20,8 @@
 
 type cmp = Lt | Le | Eq | Ge | Gt
 type arith = Add | Sub | Min | Max | Mul | Div_floor | Div_ceil
+type rat_op = Radd | Rsub | Rmul | Rdiv | Rmin | Rmax
+type rounding = Value.rounding = Floor | Ceil | Half_even
 type scope = Scope
 
 type ('s, 'c, 'a) t =
@@ -38,6 +40,17 @@ type ('s, 'c, 'a) t =
       stream : string;
       bound : ('s, 'c, int64) t;
     }
+      -> ('s, 'c, int64) t
+  | Of_int : ('s, 'c, int64) t -> ('s, 'c, Value.Q.t) t
+  | Rat_arith :
+      rat_op * ('s, 'c, Value.Q.t) t * ('s, 'c, Value.Q.t) t
+      -> ('s, 'c, Value.Q.t) t
+  | Rat_cmp :
+      cmp * ('s, 'c, Value.Q.t) t * ('s, 'c, Value.Q.t) t
+      -> ('s, 'c, bool) t
+  | Round : rounding * ('s, 'c, Value.Q.t) t -> ('s, 'c, int64) t
+  | Mul_div :
+      rounding * ('s, 'c, int64) t * ('s, 'c, int64) t * ('s, 'c, int64) t
       -> ('s, 'c, int64) t
 
 type ('s, 'a) ctx = ('s, scope, 'a) t
@@ -62,6 +75,27 @@ let mul a b = Arith (Mul, a, b)
 let uniform ~seed ~stream bound = Uniform { seed; stream; bound }
 let div_floor a b = Arith (Div_floor, a, b)
 let div_ceil a b = Arith (Div_ceil, a, b)
+let mul_div ~rounding a b c = Mul_div (rounding, a, b, c)
+
+module Rat = struct
+  let of_int e = Of_int e
+  let ratio a b = Rat_arith (Rdiv, Of_int a, Of_int b)
+  let arith op a b = Rat_arith (op, a, b)
+  let add a b = Rat_arith (Radd, a, b)
+  let sub a b = Rat_arith (Rsub, a, b)
+  let mul a b = Rat_arith (Rmul, a, b)
+  let div a b = Rat_arith (Rdiv, a, b)
+  let min_ a b = Rat_arith (Rmin, a, b)
+  let max_ a b = Rat_arith (Rmax, a, b)
+  let cmp op a b = Rat_cmp (op, a, b)
+  let lt a b = Rat_cmp (Lt, a, b)
+  let le a b = Rat_cmp (Le, a, b)
+  let eq a b = Rat_cmp (Eq, a, b)
+  let ge a b = Rat_cmp (Ge, a, b)
+  let gt a b = Rat_cmp (Gt, a, b)
+  let round ~rounding q = Round (rounding, q)
+end
+
 let cmp op a b = Cmp (op, a, b)
 let lt a b = Cmp (Lt, a, b)
 let le a b = Cmp (Le, a, b)
@@ -80,25 +114,42 @@ let in_range ~lo ~hi x = And (Cmp (Le, lo, x), Cmp (Le, x, hi))
      requires the two operands to agree.
    - Multiplicative operators: a literal is a dimensionless scalar, so
      [2 * x] has [x]'s unit and [1000 / x] has the inverse of [x]'s unit. *)
+let additive_measure a b = match a with Some m -> Some m | None -> b
+
+let mul_measure a b =
+  match (a, b) with
+  | None, None -> None
+  | Some m, None | None, Some m -> Some m
+  | Some x, Some y -> Some (Value.Measure.mul x y)
+
+let div_measure a b =
+  match (a, b) with
+  | None, None -> None
+  | Some m, None -> Some m
+  | None, Some m -> Some (Value.Measure.div Unitless m)
+  | Some x, Some y -> Some (Value.Measure.div x y)
+
+(* Rational expressions follow the same rules as integer ones: [Of_int]
+   keeps its operand's unit, so [ratio a b] has unit [unit a / unit b], and
+   [mul_div a b c] has [unit a * unit b / unit c]. *)
 let rec measure : type s c a. (s, c, a) t -> Value.Measure.t option = function
   | Field f -> Some (Feature.measure f)
   | Snapshot f -> Some (Feature.snapshot_measure f)
   | Ctx e -> measure e
-  | Arith ((Add | Sub | Min | Max), a, b) -> (
-      match measure a with Some m -> Some m | None -> measure b)
-  | Arith (Mul, a, b) -> (
-      match (measure a, measure b) with
-      | None, None -> None
-      | Some m, None | None, Some m -> Some m
-      | Some x, Some y -> Some (Value.Measure.mul x y))
-  | Arith ((Div_floor | Div_ceil), a, b) -> (
-      match (measure a, measure b) with
-      | None, None -> None
-      | Some m, None -> Some m
-      | None, Some m -> Some (Value.Measure.div Unitless m)
-      | Some x, Some y -> Some (Value.Measure.div x y))
+  | Arith ((Add | Sub | Min | Max), a, b) ->
+      additive_measure (measure a) (measure b)
+  | Arith (Mul, a, b) -> mul_measure (measure a) (measure b)
+  | Arith ((Div_floor | Div_ceil), a, b) -> div_measure (measure a) (measure b)
   | Uniform { bound; _ } -> measure bound
-  | Int _ | Bool _ | Cmp _ | And _ | Or _ | Not _ -> None
+  | Of_int e -> measure e
+  | Rat_arith ((Radd | Rsub | Rmin | Rmax), a, b) ->
+      additive_measure (measure a) (measure b)
+  | Rat_arith (Rmul, a, b) -> mul_measure (measure a) (measure b)
+  | Rat_arith (Rdiv, a, b) -> div_measure (measure a) (measure b)
+  | Round (_, q) -> measure q
+  | Mul_div (_, a, b, c) ->
+      div_measure (mul_measure (measure a) (measure b)) (measure c)
+  | Int _ | Bool _ | Cmp _ | Rat_cmp _ | And _ | Or _ | Not _ -> None
 
 let arith_to_string = function
   | Add -> "+"
@@ -108,6 +159,14 @@ let arith_to_string = function
   | Mul -> "*"
   | Div_floor -> "/"
   | Div_ceil -> "/^"
+
+let rat_op_to_string = function
+  | Radd -> "+"
+  | Rsub -> "-"
+  | Rmul -> "*"
+  | Rdiv -> "/"
+  | Rmin -> "min"
+  | Rmax -> "max"
 
 let cmp_to_string = function
   | Lt -> "<"
@@ -140,6 +199,23 @@ let rec to_string : type s c a. (s, c, a) t -> string = function
   | Uniform { seed; stream; bound } ->
       Printf.sprintf "uniform[%s](%s; seed %s)" stream (to_string bound)
         (to_string seed)
+  (* An integer used as a rational prints as itself: ranking keys are
+     rational ([Policy.asc]), and their printed form is unchanged. *)
+  | Of_int e -> to_string e
+  | Rat_arith (((Radd | Rsub | Rmul | Rdiv) as op), a, b) ->
+      Printf.sprintf "(%s %s %s)" (to_string a) (rat_op_to_string op)
+        (to_string b)
+  | Rat_arith (((Rmin | Rmax) as op), a, b) ->
+      Printf.sprintf "%s(%s, %s)" (rat_op_to_string op) (to_string a)
+        (to_string b)
+  | Rat_cmp (op, a, b) ->
+      Printf.sprintf "%s %s %s" (to_string a) (cmp_to_string op) (to_string b)
+  | Round (r, q) ->
+      Printf.sprintf "%s(%s)" (Value.rounding_to_string r) (to_string q)
+  | Mul_div (r, a, b, c) ->
+      Printf.sprintf "%s(%s * %s / %s)"
+        (Value.rounding_to_string r)
+        (to_string a) (to_string b) (to_string c)
 
 (* Every feature read, in evaluation order, with repetitions. [Check] uses the
    repetitions to detect one name declared with different metadata. *)
@@ -154,6 +230,11 @@ let rec dependencies : type s c a.
   | And (a, b) -> dependencies a @ dependencies b
   | Or (a, b) -> dependencies a @ dependencies b
   | Not a -> dependencies a
+  | Of_int a -> dependencies a
+  | Round (_, a) -> dependencies a
+  | Rat_arith (_, a, b) -> dependencies a @ dependencies b
+  | Rat_cmp (_, a, b) -> dependencies a @ dependencies b
+  | Mul_div (_, a, b, c) -> dependencies a @ dependencies b @ dependencies c
   | Uniform { seed; bound; _ } -> dependencies seed @ dependencies bound
 
 let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
@@ -166,6 +247,11 @@ let rec features : type s c a. (s, c, a) t -> Feature.Id.t list = function
   | And (a, b) -> features a @ features b
   | Or (a, b) -> features a @ features b
   | Not a -> features a
+  | Of_int a -> features a
+  | Round (_, a) -> features a
+  | Rat_arith (_, a, b) -> features a @ features b
+  | Rat_cmp (_, a, b) -> features a @ features b
+  | Mul_div (_, a, b, c) -> features a @ features b @ features c
   | Uniform { seed; bound; _ } -> features seed @ features bound
 
 let rec streams : type s c a. (s, c, a) t -> string list = function
@@ -176,6 +262,11 @@ let rec streams : type s c a. (s, c, a) t -> string list = function
   | And (a, b) -> streams a @ streams b
   | Or (a, b) -> streams a @ streams b
   | Not a -> streams a
+  | Of_int a -> streams a
+  | Round (_, a) -> streams a
+  | Rat_arith (_, a, b) -> streams a @ streams b
+  | Rat_cmp (_, a, b) -> streams a @ streams b
+  | Mul_div (_, a, b, c) -> streams a @ streams b @ streams c
   | Uniform { seed; stream; bound } -> (stream :: streams seed) @ streams bound
 
 type ('s, 'u) feature_map = {
@@ -197,6 +288,12 @@ let rec map_features : type s u c a.
   | And (a, b) -> And (map_features f a, map_features f b)
   | Or (a, b) -> Or (map_features f a, map_features f b)
   | Not a -> Not (map_features f a)
+  | Of_int a -> Of_int (map_features f a)
+  | Round (r, a) -> Round (r, map_features f a)
+  | Rat_arith (op, a, b) -> Rat_arith (op, map_features f a, map_features f b)
+  | Rat_cmp (op, a, b) -> Rat_cmp (op, map_features f a, map_features f b)
+  | Mul_div (r, a, b, c) ->
+      Mul_div (r, map_features f a, map_features f b, map_features f c)
   | Uniform { seed; stream; bound } ->
       Uniform
         { seed = map_features f seed; stream; bound = map_features f bound }
@@ -211,14 +308,27 @@ let map_snapshot g e =
 
 (* Comparisons go through Int64.compare; nothing is subtracted, so no
    comparison can overflow. *)
-let compare_with op x y =
-  let c = Int64.compare x y in
+let holds op c =
   match op with
   | Lt -> c < 0
   | Le -> c <= 0
   | Eq -> c = 0
   | Ge -> c >= 0
   | Gt -> c > 0
+
+let compare_with op x y = holds op (Int64.compare x y)
+
+(* Rational arithmetic. As for integers, a zero divisor is tested first. *)
+let compute_rat op x y =
+  let fits = function Some v -> Ok v | None -> Error `Overflow in
+  match op with
+  | Radd -> fits (Value.Q.add x y)
+  | Rsub -> fits (Value.Q.sub x y)
+  | Rmul -> fits (Value.Q.mul x y)
+  | Rdiv when Value.Q.equal y Value.Q.zero -> Error `Zero
+  | Rdiv -> fits (Value.Q.div x y)
+  | Rmin -> Ok (Value.Q.min x y)
+  | Rmax -> Ok (Value.Q.max x y)
 
 (* Checked arithmetic. [None] means signed 64-bit overflow. *)
 (* [Error `Zero] is a zero divisor; [Error `Overflow] any other failure. The
@@ -313,6 +423,48 @@ let rec eval_in : type s c a.
                   Error
                     (Error.Invalid_bound
                        { expr = to_string e; candidate; bound = b }))))
+  | Of_int a -> Result.map Value.Q.of_int (eval_in snap candidate cand a)
+  | Round (r, a) -> Result.map (Value.Q.round r) (eval_in snap candidate cand a)
+  | Rat_arith (op, a, b) -> (
+      match eval_in snap candidate cand a with
+      | Error err -> Error err
+      | Ok x -> (
+          match eval_in snap candidate cand b with
+          | Error err -> Error err
+          | Ok y -> (
+              match compute_rat op x y with
+              | Ok v -> Ok v
+              | Error `Zero ->
+                  Error
+                    (Error.Division_by_zero { expr = to_string e; candidate })
+              | Error `Overflow ->
+                  Error (Error.Overflow { expr = to_string e; candidate }))))
+  | Rat_cmp (op, a, b) -> (
+      match eval_in snap candidate cand a with
+      | Error err -> Error err
+      | Ok x -> (
+          match eval_in snap candidate cand b with
+          | Error err -> Error err
+          | Ok y -> Ok (holds op (Value.Q.compare x y))))
+  (* a, then b, then c; a zero divisor is reported before overflow. *)
+  | Mul_div (r, a, b, c) -> (
+      match eval_in snap candidate cand a with
+      | Error err -> Error err
+      | Ok x -> (
+          match eval_in snap candidate cand b with
+          | Error err -> Error err
+          | Ok y -> (
+              match eval_in snap candidate cand c with
+              | Error err -> Error err
+              | Ok 0L ->
+                  Error
+                    (Error.Division_by_zero { expr = to_string e; candidate })
+              | Ok z -> (
+                  match Value.mul_div r x y z with
+                  | Some v -> Ok v
+                  | None ->
+                      Error (Error.Overflow { expr = to_string e; candidate })))
+          ))
 
 let eval snap ~id cand e = eval_in snap (Some id) cand e
 let eval_ctx snap e = eval_in snap None Scope e

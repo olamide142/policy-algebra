@@ -86,3 +86,67 @@ val uniform :
 val ceil_div : int64 -> int64 -> int64 option
 (** [ceil_div a b] is [Some ⌈a / b⌉], rounding toward positive infinity. [None]
     under the same conditions as {!floor_div}. *)
+
+(** {1 Exact rationals and fixed-point rescaling (ADR 0022)} *)
+
+type rounding = Wide.rounding =
+  | Floor  (** toward negative infinity *)
+  | Ceil  (** toward positive infinity *)
+  | Half_even  (** to nearest; an exact half goes to the even neighbour *)
+
+val rounding_to_string : rounding -> string
+
+val mul_div : rounding -> int64 -> int64 -> int64 -> int64 option
+(** [mul_div r a b c] is [a * b / c] rounded as [r], computed {e exactly}: the
+    product [a * b] is formed in 128 bits, so it cannot overflow, and the result
+    is [None] only if [c = 0] or the rounded quotient does not fit in 64 bits.
+    This is the fixed-point rescaling primitive: with a scale of [1000],
+    [mul_div r x k 1000] multiplies the fixed-point values [x] and [k / 1000].
+*)
+
+(** Exact rational numbers with 64-bit numerator and denominator.
+
+    A value is always in lowest terms with a positive denominator, so equal
+    rationals have equal representations. Every operation computes its result
+    exactly in wide arithmetic ({!Wide}) and reduces it; the result is [None]
+    only when the {e reduced} result does not fit, never because an intermediate
+    product was large. Comparison is exact and cannot fail. *)
+module Q : sig
+  type t
+
+  val num : t -> int64
+
+  val den : t -> int64
+  (** The numerator and the (positive) denominator, in lowest terms. *)
+
+  val of_int : int64 -> t
+  val zero : t
+  val one : t
+
+  val make : int64 -> int64 -> t option
+  (** [make n d] is [n / d] in lowest terms. [None] if [d = 0], or if the
+      reduced fraction does not fit: its denominator or numerator is [2{^63}],
+      as in [make 1 min_int] (denominator [2{^63}] after the sign moves to the
+      numerator). *)
+
+  val compare : t -> t -> int
+  (** The numeric order, exactly. Total, and never fails. *)
+
+  val equal : t -> t -> bool
+  val add : t -> t -> t option
+  val sub : t -> t -> t option
+  val mul : t -> t -> t option
+
+  val div : t -> t -> t option
+  (** [None] if the divisor is zero or the result does not fit. *)
+
+  val min : t -> t -> t
+  val max : t -> t -> t
+
+  val round : rounding -> t -> int64
+  (** The rational rounded to an integer. Never fails: the result lies between 0
+      and the numerator. *)
+
+  val to_string : t -> string
+  (** ["n"] when the denominator is 1, otherwise ["n/d"]. *)
+end

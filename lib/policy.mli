@@ -14,7 +14,9 @@ type direction = Ranked.direction = Asc | Desc
 
 type ('s, 'c) key = private {
   direction : direction;
-  expr : ('s, 'c, int64) Expr.t;
+  expr : ('s, 'c, Value.Q.t) Expr.t;
+      (** Keys are compared as exact rationals; an integer key [e] is stored as
+          [Expr.Rat.of_int e] (ADR 0022). *)
 }
 
 (** Which candidates of a collection an aggregate ranges over: every candidate
@@ -87,6 +89,13 @@ val filter :
 
 val asc : ('s, 'c, int64) Expr.t -> ('s, 'c) key
 val desc : ('s, 'c, int64) Expr.t -> ('s, 'c) key
+
+val asc_rat : ('s, 'c, Value.Q.t) Expr.t -> ('s, 'c) key
+(** A key over an exact rational, such as a share [used / capacity]. Ratios are
+    compared exactly (ADR 0022), so two shares that are equal as fractions tie,
+    and unequal ones never tie because of rounding. *)
+
+val desc_rat : ('s, 'c, Value.Q.t) Expr.t -> ('s, 'c) key
 
 val rank : ('s, 'c) key list -> ('s, 'c Candidate_set.t, 'c Ranked.t) t
 (** Keys are compared lexicographically; identity ascending is the final,

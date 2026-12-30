@@ -9,7 +9,7 @@ val take : int -> 'c Ranked.t -> ('c t, Error.t) result
 
 val best :
   directions:Ranked.direction list ->
-  keys:('c Candidate_set.entry -> (int64 list, Error.t) result) ->
+  keys:('c Candidate_set.entry -> (Value.Q.t list, Error.t) result) ->
   'c Candidate_set.t ->
   ('c t, Error.t) result
 (** The top-1 selection of a ranking, by linear scan (see {!Ranked.best}). *)

@@ -13,7 +13,8 @@
   pid
   quorum
   bandit
-  node_admission)
+  node_admission
+  drf)
  (libraries policy_algebra))
 
 (executables

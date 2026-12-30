@@ -38,6 +38,8 @@ let () =
       ("hardening", Hardening_tests.unit_tests);
       ("hardening properties", Hardening_tests.properties);
       ("pipeline sketch (experimental)", Pipeline_sketch.properties);
+      ("rationals and fixed point", Rational_tests.unit_tests);
+      ("rational laws", Rational_tests.properties);
       ("multi-resource laws", Packing_tests.properties);
       ("contract properties", Contract_tests.properties);
       ("stateful properties", Stateful_tests.properties);

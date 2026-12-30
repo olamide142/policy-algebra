@@ -40,6 +40,22 @@ let rec expr_errors : type s c a.
   | Not a -> expr_errors ~node a
   | Uniform { seed; bound; _ } ->
       expr_errors ~node seed @ expr_errors ~node bound
+  (* Rationals: the same unit rules as integers (ADR 0022). *)
+  | Of_int a -> expr_errors ~node a
+  | Round (_, a) -> expr_errors ~node a
+  | Rat_arith ((Rmul | Rdiv), a, b) -> expr_errors ~node a @ expr_errors ~node b
+  | Rat_arith ((Radd | Rsub | Rmin | Rmax), a, b) ->
+      unit_errors
+        ~node:(Printf.sprintf "%s: %s" node (Expr.to_string e))
+        (Expr.measure a) (Expr.measure b)
+      @ expr_errors ~node a @ expr_errors ~node b
+  | Rat_cmp (_, a, b) ->
+      unit_errors
+        ~node:(Printf.sprintf "%s: %s" node (Expr.to_string e))
+        (Expr.measure a) (Expr.measure b)
+      @ expr_errors ~node a @ expr_errors ~node b
+  | Mul_div (_, a, b, c) ->
+      expr_errors ~node a @ expr_errors ~node b @ expr_errors ~node c
 
 (* Collects every structural error in the policy rather than stopping at the
    first, so that a user sees all problems at once. *)

@@ -20,6 +20,8 @@ This is the executable specification the interpreter in `lib/eval.ml` implements
   - `Div_floor`: `⌊l / r⌋`; `Div_ceil`: `⌈l / r⌉`. If `r = 0`, `Division_by_zero`; `min_int / −1` is `Overflow`;
   - `Min`, `Max`: cannot fail.
 - `Cmp(op, l, r)` → evaluate `l`, then `r`, then compare with `Int64.compare`.
+- `Mul_div(ρ, a, b, c)` → evaluate `a`, `b`, `c`; `Division_by_zero` if `c = 0`; otherwise `ρ(a·b / c)` computed exactly, or `Overflow` if it does not fit ([exact-arithmetic.md](exact-arithmetic.md)).
+- Rationals (ADR 0022): `Of_int e` → `e/1`; `Rat_arith(op, l, r)` → evaluate `l`, then `r`, then the exact result in lowest terms, `Division_by_zero` for a zero divisor, `Overflow` if the reduced result does not fit; `Rat_cmp` → the exact order, cannot fail; `Round(ρ, q)` → `ρ(q)`, cannot fail.
 - `And(l, r)` → `l`; if false, `false` without evaluating `r`; else `r`. `Or` dually. `Not`.
 
 ## Decision primitives

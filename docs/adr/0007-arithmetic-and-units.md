@@ -26,7 +26,7 @@ After Phase 5b, multiplication and division were the most common missing capabil
    - Like every other evaluation error, these stop evaluation; nothing wraps.
 
 ## Not decided (deferred)
-- **Fixed-point and rationals.** Scaled integers can already be expressed by declaring the scale as a unit, such as `millicpu`, and by choosing a rounding. A dedicated fixed-point or rational type, with exact `a × b / c` (a wide intermediate), is deferred until a policy needs precision that `int64` with explicit rounding cannot give.
+- **Fixed-point and rationals** (since decided by [ADR 0022](0022-exact-arithmetic.md)). Scaled integers can already be expressed by declaring the scale as a unit, such as `millicpu`, and by choosing a rounding. A dedicated fixed-point or rational type, with exact `a × b / c` (a wide intermediate), is deferred until a policy needs precision that `int64` with explicit rounding cannot give.
 - **Unit conversion** between different base units (seconds and milliseconds): there is none; declare one base unit per dimension.
 - **Instants vs durations:** both remain plain units, so `now + now` type-checks. An affine distinction is a possible later refinement.
 - **Powers and shifts:** exponential backoff is expressed by doubling a memory register each step, so no `pow` is needed yet.

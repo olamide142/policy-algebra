@@ -36,6 +36,8 @@
 
 type cmp = Lt | Le | Eq | Ge | Gt
 type arith = Add | Sub | Min | Max | Mul | Div_floor | Div_ceil
+type rat_op = Radd | Rsub | Rmul | Rdiv | Rmin | Rmax
+type rounding = Value.rounding = Floor | Ceil | Half_even
 
 type scope
 (** The candidate type of context expressions. It has no public values. *)
@@ -56,6 +58,17 @@ type ('s, 'c, 'a) t = private
       stream : string;
       bound : ('s, 'c, int64) t;
     }
+      -> ('s, 'c, int64) t
+  | Of_int : ('s, 'c, int64) t -> ('s, 'c, Value.Q.t) t
+  | Rat_arith :
+      rat_op * ('s, 'c, Value.Q.t) t * ('s, 'c, Value.Q.t) t
+      -> ('s, 'c, Value.Q.t) t
+  | Rat_cmp :
+      cmp * ('s, 'c, Value.Q.t) t * ('s, 'c, Value.Q.t) t
+      -> ('s, 'c, bool) t
+  | Round : rounding * ('s, 'c, Value.Q.t) t -> ('s, 'c, int64) t
+  | Mul_div :
+      rounding * ('s, 'c, int64) t * ('s, 'c, int64) t * ('s, 'c, int64) t
       -> ('s, 'c, int64) t
 
 type ('s, 'a) ctx = ('s, scope, 'a) t
@@ -99,15 +112,83 @@ val uniform :
     stream name, the candidate's identity (in a candidate expression) and the
     bound, specified by {!Value.uniform}. The seed is a context expression, so
     the caller supplies randomness explicitly (README ξ); evaluating with the
-    same seed gives the same draw. Different streams give independent draws, and
-    so do different candidates within one stream. A bound [<= 0] is
-    {!Error.Invalid_bound}. The result has the bound's unit. *)
+    same seed gives the same draw. Different streams, and different candidates
+    within one stream, use different keys; they are independent only in the
+    ideal model of ADR 0019, not for adversarially chosen seeds. A bound [<= 0]
+    is {!Error.Invalid_bound}. The result has the bound's unit. *)
 
 val div_floor : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 (** [div_floor a b] is [⌊a / b⌋]. *)
 
 val div_ceil : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, int64) t
 (** [div_ceil a b] is [⌈a / b⌉]. *)
+
+val mul_div :
+  rounding:rounding ->
+  ('s, 'c, int64) t ->
+  ('s, 'c, int64) t ->
+  ('s, 'c, int64) t ->
+  ('s, 'c, int64) t
+(** [mul_div ~rounding a b c] is [a * b / c], rounded as named, computed exactly
+    with a 128-bit intermediate ({!Value.mul_div}, ADR 0022): it fails only if
+    [c = 0] ({!Error.Division_by_zero}) or the rounded result does not fit
+    ({!Error.Overflow}), never because [a * b] alone is large. Its unit is
+    [unit a * unit b / unit c]. This is the fixed-point rescaling primitive:
+    [mul_div ~rounding:Half_even x gain_milli (int 1000L)]. *)
+
+(** {1 Exact rationals (ADR 0022)}
+
+    Rational expressions have type [('s, 'c, Value.Q.t) t]. They are built from
+    integer expressions with {!Rat.of_int} and {!Rat.ratio}, combined exactly,
+    compared exactly, and turned back into integers only by an explicit
+    {!Rat.round}. Units follow the integer rules: [ratio a b] has unit
+    [unit a / unit b], and the additive operators and comparisons require equal
+    units. Operands are evaluated left to right; a zero divisor is
+    {!Error.Division_by_zero}, and a result whose lowest-terms numerator or
+    denominator does not fit in 64 bits is {!Error.Overflow}. Comparisons never
+    fail. *)
+module Rat : sig
+  val of_int : ('s, 'c, int64) t -> ('s, 'c, Value.Q.t) t
+
+  val ratio : ('s, 'c, int64) t -> ('s, 'c, int64) t -> ('s, 'c, Value.Q.t) t
+  (** [ratio a b] is the exact rational [a / b]. *)
+
+  val arith :
+    rat_op ->
+    ('s, 'c, Value.Q.t) t ->
+    ('s, 'c, Value.Q.t) t ->
+    ('s, 'c, Value.Q.t) t
+
+  val add :
+    ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t
+
+  val sub :
+    ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t
+
+  val mul :
+    ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t
+
+  val div :
+    ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t
+
+  val min_ :
+    ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t
+
+  val max_ :
+    ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t
+
+  val cmp :
+    cmp -> ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, bool) t
+
+  val lt : ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, bool) t
+  val le : ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, bool) t
+  val eq : ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, bool) t
+  val ge : ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, bool) t
+  val gt : ('s, 'c, Value.Q.t) t -> ('s, 'c, Value.Q.t) t -> ('s, 'c, bool) t
+
+  val round : rounding:rounding -> ('s, 'c, Value.Q.t) t -> ('s, 'c, int64) t
+  (** The rational rounded to an integer, as named. Never fails. *)
+end
 
 (** {1 Comparisons and logic} *)
 
@@ -139,6 +220,7 @@ val measure : ('s, 'c, 'a) t -> Value.Measure.t option
     over literals only. *)
 
 val arith_to_string : arith -> string
+val rat_op_to_string : rat_op -> string
 val cmp_to_string : cmp -> string
 
 val compare_with : cmp -> int64 -> int64 -> bool

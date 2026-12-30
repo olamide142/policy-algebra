@@ -151,3 +151,85 @@ let ceil_div a b =
     if r <> 0L && Int64.compare r 0L < 0 = (Int64.compare b 0L < 0) then
       Some (Int64.succ q)
     else Some q
+
+(* Exact rationals and fixed-point rescaling (ADR 0022). Every intermediate
+   is computed exactly with [Wide]; only the final, reduced result must fit
+   in 64 bits. *)
+type rounding = Wide.rounding = Floor | Ceil | Half_even
+
+let rounding_to_string = function
+  | Floor -> "floor"
+  | Ceil -> "ceil"
+  | Half_even -> "round_half_even"
+
+let mul_div rounding a b c =
+  if c = 0L then None
+  else
+    Wide.to_int64 (Wide.div_round rounding (Wide.mul64 a b) (Wide.of_int64 c))
+
+module Q = struct
+  (* Invariant: den > 0 and gcd (|num|, den) = 1, so each rational has exactly
+     one representation and structural equality is numeric equality. *)
+  type t = { num : int64; den : int64 }
+
+  let num q = q.num
+  let den q = q.den
+  let of_int n = { num = n; den = 1L }
+  let zero = of_int 0L
+  let one = of_int 1L
+
+  (* Reduce an exact fraction (d <> 0) and check that it fits. *)
+  let of_wide n d =
+    let g = Wide.gcd n d in
+    let n = Wide.div_exact n g and d = Wide.div_exact d g in
+    let n, d = if Wide.sign d < 0 then (Wide.neg n, Wide.neg d) else (n, d) in
+    match (Wide.to_int64 n, Wide.to_int64 d) with
+    | Some num, Some den -> Some { num; den }
+    | _ -> None
+
+  let make n d =
+    if d = 0L then None else of_wide (Wide.of_int64 n) (Wide.of_int64 d)
+
+  (* Denominators are positive, so cross-multiplication preserves the order;
+     the products are exact, so nothing can overflow. *)
+  let compare a b =
+    Wide.compare (Wide.mul64 a.num b.den) (Wide.mul64 b.num a.den)
+
+  let equal a b = a.num = b.num && a.den = b.den
+
+  let add a b =
+    of_wide
+      (Wide.add (Wide.mul64 a.num b.den) (Wide.mul64 b.num a.den))
+      (Wide.mul64 a.den b.den)
+
+  let sub a b =
+    of_wide
+      (Wide.sub (Wide.mul64 a.num b.den) (Wide.mul64 b.num a.den))
+      (Wide.mul64 a.den b.den)
+
+  let mul a b = of_wide (Wide.mul64 a.num b.num) (Wide.mul64 a.den b.den)
+
+  let div a b =
+    if b.num = 0L then None
+    else of_wide (Wide.mul64 a.num b.den) (Wide.mul64 a.den b.num)
+
+  let min a b = if compare a b <= 0 then a else b
+  let max a b = if compare a b >= 0 then a else b
+
+  (* Cannot fail. With den >= 1, |num/den| <= |num|, and every rounding of
+     num/den lies between its floor and its ceiling. If num = 0 the result is
+     0. If num > 0, then 0 <= floor <= ceil <= num. If num < 0, then
+     num <= floor <= ceil <= 0. Either way the result lies between 0 and num,
+     both 64-bit values. *)
+  let round mode q =
+    match
+      Wide.to_int64
+        (Wide.div_round mode (Wide.of_int64 q.num) (Wide.of_int64 q.den))
+    with
+    | Some n -> n
+    | None -> assert false
+
+  let to_string q =
+    if q.den = 1L then Int64.to_string q.num
+    else Printf.sprintf "%Ld/%Ld" q.num q.den
+end

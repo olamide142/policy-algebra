@@ -104,6 +104,8 @@ The first error can differ. The left side evaluates `p` on all of `X` before any
 
 **AS1.** For `r` in `[lo, hi]`, `shortfall(r) = max(0, D − r·T)` with `D = current·metric`. If `r* = ⌈D / T⌉ ≤ hi`, every `r ≥ max(lo, r*)` has shortfall 0. Every smaller `r` has positive shortfall. The tie-break by ascending `r` then selects `max(lo, r*)`. If `r* > hi`, all shortfalls are positive and decreasing in `r`, so `hi` is selected.
 
+Exact rationals and `mul_div` (ADR 0022): laws W, FX1–FX3, Q0–Q5, RK0–RK1, U3 and DRF1–DRF2, and counterexamples C16 (rational associativity is only `≈s`) and C17 (rounded shares tie), are in [exact-arithmetic.md](exact-arithmetic.md).
+
 ## Multi-resource laws
 
 Laws MR1–MR7 of vector packing and counterexamples C12–C14 (not monotone in the constraint set, not optimal, not scalarizable), with proofs, are in [multi-resource.md](multi-resource.md).

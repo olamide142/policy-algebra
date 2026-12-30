@@ -7,15 +7,16 @@
     equal. A ranking with no keys orders by identity alone.
 
     Every candidate of the input appears exactly once: ranking is not selection.
-    Comparisons use [Int64.compare] directly; values are never negated or
-    subtracted, so extreme values cannot overflow. *)
+    Key values are exact rationals ({!Value.Q}), compared by {!Value.Q.compare}:
+    exactly, by 128-bit cross-multiplication, without negating or subtracting
+    values, so extreme values cannot overflow. *)
 
 type direction = Asc | Desc
 type !'c t
 
 val rank :
   directions:direction list ->
-  keys:('c Candidate_set.entry -> (int64 list, Error.t) result) ->
+  keys:('c Candidate_set.entry -> (Value.Q.t list, Error.t) result) ->
   'c Candidate_set.t ->
   ('c t, Error.t) result
 (** [keys] is evaluated exactly once per candidate, in set order, before any
@@ -23,7 +24,7 @@ val rank :
 
 val best :
   directions:direction list ->
-  keys:('c Candidate_set.entry -> (int64 list, Error.t) result) ->
+  keys:('c Candidate_set.entry -> (Value.Q.t list, Error.t) result) ->
   'c Candidate_set.t ->
   ('c Candidate_set.entry option, Error.t) result
 (** The first candidate of [rank ~directions ~keys set], computed by one linear

@@ -8,7 +8,10 @@
    ['c Candidate_set.t = 'd Candidate_set.t]. *)
 
 type direction = Ranked.direction = Asc | Desc
-type ('s, 'c) key = { direction : direction; expr : ('s, 'c, int64) Expr.t }
+
+(* Every key is a rational expression; an integer key is wrapped with
+   [Expr.Rat.of_int], which prints as the integer itself (ADR 0022). *)
+type ('s, 'c) key = { direction : direction; expr : ('s, 'c, Value.Q.t) Expr.t }
 
 (* Which candidates of a collection an aggregate ranges over: every
     candidate of a set or ranking, the selected ones of a selection, the
@@ -71,8 +74,10 @@ let id = Id
 let then_ p q = Then (p, q)
 let ( >>> ) = then_
 let filter p = Filter p
-let asc expr = { direction = Asc; expr }
-let desc expr = { direction = Desc; expr }
+let asc e = { direction = Asc; expr = Expr.Rat.of_int e }
+let desc e = { direction = Desc; expr = Expr.Rat.of_int e }
+let asc_rat expr = { direction = Asc; expr }
+let desc_rat expr = { direction = Desc; expr }
 let rank keys = Rank keys
 let take k = Take k
 

@@ -7,7 +7,7 @@ type direction = Asc | Desc
 type 'c t = 'c Candidate_set.entry list
 
 (* Lexicographic comparison of two key vectors. Descending order swaps the
-   arguments of Int64.compare instead of negating either the values or the
+   arguments of Value.Q.compare instead of negating either the values or the
    result: negating Int64.min_int overflows, which would silently invert the
    order of extreme values (a mutation test covers this). Vectors of unequal
    length cannot reach here, because [rank] and [best] check arity first. *)
@@ -15,7 +15,7 @@ let rec compare_keys directions a b =
   match (directions, a, b) with
   | d :: ds, x :: xs, y :: ys ->
       let c =
-        match d with Asc -> Int64.compare x y | Desc -> Int64.compare y x
+        match d with Asc -> Value.Q.compare x y | Desc -> Value.Q.compare y x
       in
       if c <> 0 then c else compare_keys ds xs ys
   | _ -> 0
